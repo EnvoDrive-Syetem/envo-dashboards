@@ -69,6 +69,15 @@
   <section class="u-sec u-card u-view" role="tabpanel" id="p-held" hidden>
     <div class="u-panelhead"><div><h2>Inventory at Mxus and at suppliers</h2><p class="u-desc">Everything we own, by where it sits: the Mxus factory in China, or a supplier storing it for us (e.g. extrusions at Suzhou Hengxinyu). On order = bought but not delivered yet. Short = need for the plan minus all of these.</p></div></div>
     <div class="u-legend" data-draw="invsum" data-source="inventory"></div>
+    <div class="u-invviz">
+      <div class="u-vizhead"><h3 class="u-sub2">Stock status by</h3><select class="dash-select" aria-label="Group by" id="invgrpby"><option value="subassembly">Sub-assembly</option><option value="category">Category</option></select></div>
+      <div class="u-legend" id="invviz-legend"><span><i data-inv="3"></i>At Mxus</span><span><i data-inv="2"></i>Held at supplier</span><span><i data-inv="1"></i>On order</span><span><i data-inv="0"></i>Not in stock</span><span>Count of items · click a bar to filter the table</span></div>
+      <div class="u-chart" data-draw="invgrpchart" data-source="inv_by_group"></div>
+      <button class="u-btn u-more-btn" data-draw="invgrpmore" data-source="inv_by_group"></button>
+      <h3 class="u-sub2">Stock value by location</h3>
+      <div class="u-chart u-chart-sm" data-draw="invvalchart" data-source="inv_value"></div>
+    </div>
+    <p class="u-filter" data-draw="invgrpchip"></p>
     <div class="u-ctrls">
       <select class="dash-select" aria-label="Location" data-draw="invloc" data-source="inventory"></select>
       <select class="dash-select" aria-label="Type" id="invkind"><option value="">Parts and sub-assemblies</option><option value="Sub-assembly">Sub-assemblies</option><option value="Part">Parts</option></select>
