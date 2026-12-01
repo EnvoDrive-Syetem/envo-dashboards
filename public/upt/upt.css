@@ -143,3 +143,14 @@ details.u-defs li { margin: 4px 0; }
   .u-panel { position: static; width: auto; box-shadow: none; border: 0; animation: none; overflow: visible; padding: 0; }
   .u-tbl-wrap { max-height: none; overflow: visible; }
 }
+.u-chart g.r.is-click { cursor: pointer; }
+.u-chart g.r.is-click:hover text.nm { fill: var(--fg); }
+.u-chart g.r.is-dim { opacity: .3; }
+.u-chart-sm { min-height: 40px; }
+.u-invviz { margin: 6px 0 18px; }
+.u-vizhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.u-vizhead .u-sub2 { margin: 0; }
+.u-filter:not(.is-on), .u-more-btn:not(.is-on) { display: none; }
+.u-more-btn { margin-top: 6px; }
+.u-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--fg-muted); margin: 0 0 10px; }
+.u-filter b { color: var(--fg); }

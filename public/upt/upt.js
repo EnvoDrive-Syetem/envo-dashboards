@@ -54,7 +54,7 @@ window.U = (function(){
     const svg = d3.select(el).selectAll('svg').data([0]).join('svg').attr('role','img').attr('aria-label', opt.aria);
     const lab = svg.selectAll('text.tmp').data(rows).join('text').attr('class','tmp').text(opt.label);
     const lw = Math.min(W*0.45, d3.max(lab.nodes(), n => n.getComputedTextLength()) || 80) + 10; lab.remove();
-    const m = {l: lw, r: 48, t: 2, b: 4}, H = m.t + rows.length*(bh+gap) + m.b;
+    const m = {l: lw, r: opt.mr || 48, t: 2, b: 4}, H = m.t + rows.length*(bh+gap) + m.b;
     svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
     const x = d3.scaleLinear().domain([0, opt.max(rows) || 1]).range([m.l, W - m.r]);
     const tp = tip(el);
@@ -67,6 +67,7 @@ window.U = (function(){
         .attr('width', s => Math.max(0, x(s.x0+s.v)-x(s.x0) - (s.overlay?0:1))).style('fill', s => s.color)
         .on('pointermove', (ev, s) => tp.show(ev, opt.tip(r, s))).on('pointerleave', () => tp.hide());
       d3.select(this).select('text.vl').attr('x', x(opt.endv ? opt.endv(r) : acc) + 6).attr('y', bh/2).attr('dy','0.35em').text(opt.end(r)); });
+    g.classed('is-click', !!opt.click).classed('is-dim', r => opt.dim ? opt.dim(r) : false).on('click', opt.click ? (ev, r) => opt.click(r) : null);
   }
   return {money, num, short$, fd, pdate, stageColor, tip, msg, rows, hbar, state:{status:'short', vendor:'', vehicle:''}};
 })();
@@ -399,7 +400,8 @@ dash.calc('inv_stats', {
   const rowsNow = () => { const d = dash.data('inventory'); if (d.status !== 'ok' || !d.data) return null;
     return d.data.filter(r => (!st.invkind || r.kind === st.invkind)
       && (!st.invloc || (st.invloc === 'Mxus' ? r.at_mxus > 0 : st.invloc === '__order' ? r.on_order > 0 : (r.held_at === st.invloc && r.at_supplier > 0)))
-      && (!st.invq || [r.item, r.sku, r.drawing, r.vendor].join(' ').toLowerCase().includes(st.invq)))
+      && (!st.invq || [r.item, r.sku, r.drawing, r.vendor].join(' ').toLowerCase().includes(st.invq))
+      && (!st.invgrp || ((U.invGroupOf ? U.invGroupOf() : new Map()).get(r.sku) || []).includes(st.invgrp)))
       .sort((a, b) => (b.at_mxus + b.at_supplier) - (a.at_mxus + a.at_supplier) || a.item.localeCompare(b.item)); };
   dash.draw('invloc', sel => {
     const d = dash.data('inventory'); const locs = d.status === 'ok' && d.data ? Array.from(new Set(d.data.filter(r => r.at_supplier > 0 && r.held_at).map(r => r.held_at))).sort() : [];
@@ -419,5 +421,109 @@ dash.calc('inv_stats', {
     U.rows(tb, rows, r => [r.item, {sku: r.sku}, r.kind, r.drawing, r.vendor, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, r.held_at, {n: U.num(r.on_order)}, {n: U.num(r.need)}, {n: U.num(r.short)}], 'sku');
   });
   dash.draw('invcount', el => { const r = rowsNow(); el.textContent = r ? `${r.length} item${r.length === 1 ? '' : 's'} shown · click a SKU to see where it is used in the BOM` : '—'; });
+})();
+}
+{
+const baseName = s => String(s || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+dash.calc('inv_groups', {
+  title: 'Sub-assembly and category of each item',
+  description: 'From the Odoo BOMs: the nearest sub-assembly above each part (or "Loose parts in <category>") and the top-level BOM category under the vehicle. Vehicle tags in brackets are dropped, so Frame (ATV) and Frame (Golf Cart) group together.',
+  inputs: ['bom_items', 'bom_lines'],
+  fn: (bom_items, bom_lines) => {
+    const I = new Map(bom_items.map(i => [i.sku, i]));
+    const parents = new Map(); bom_lines.forEach(l => { if (!parents.has(l.child)) parents.set(l.child, new Set()); parents.get(l.child).add(l.parent); });
+    const catMemo = new Map();
+    const cats = sku => {
+      if (catMemo.has(sku)) return catMemo.get(sku);
+      catMemo.set(sku, new Set());
+      const out = new Set();
+      (parents.get(sku) || new Set()).forEach(p => { const pi = I.get(p); if (!pi) return; if (pi.kind === 'Vehicle') { const me = I.get(sku); if (me) out.add(baseName(me.name)); } else cats(p).forEach(c => out.add(c)); });
+      catMemo.set(sku, out); return out;
+    };
+    return bom_items.filter(i => i.kind === 'Part' || i.kind === 'Sub-assembly').map(i => {
+      const cat = Array.from(cats(i.sku)).sort();
+      let sa;
+      if (i.kind === 'Sub-assembly') sa = [baseName(i.name)];
+      else {
+        const s = new Set();
+        (parents.get(i.sku) || new Set()).forEach(p => { const pi = I.get(p); if (!pi) return; if (pi.kind === 'Sub-assembly') s.add(baseName(pi.name)); else if (pi.kind === 'Section') s.add('Loose parts in ' + baseName(pi.name)); else if (pi.kind === 'Vehicle') s.add('Loose parts on vehicle'); });
+        sa = Array.from(s).sort();
+      }
+      return {sku: i.sku, subassembly: sa.join(' | ') || 'Not in a BOM', category: cat.join(' | ') || 'Not in a BOM'};
+    });
+  }
+});
+const invStatus = r => r.at_mxus > 0 ? 'at_mxus' : r.at_supplier > 0 ? 'at_supplier' : r.on_order > 0 ? 'on_order' : 'none';
+dash.calc('inv_by_group', {
+  title: 'Stock status by sub-assembly and by category',
+  description: 'Number of items in each group by where they are: at Mxus if any stock is at Mxus, else held at supplier, else on order, else not in stock. A part used in several sub-assemblies counts once in each.',
+  inputs: ['inventory', 'inv_groups'],
+  fn: (inventory, inv_groups) => {
+    const G = new Map(inv_groups.map(g => [g.sku, g]));
+    const out = new Map();
+    inventory.forEach(r => { const g = G.get(r.sku); ['subassembly', 'category'].forEach(mode => {
+      const names = g ? g[mode].split(' | ') : ['Not in a BOM'];
+      names.forEach(name => { const k = mode + '|' + name; const o = out.get(k) || {mode, group: name, items: 0, at_mxus: 0, at_supplier: 0, on_order: 0, none: 0, short: 0}; o.items++; o[invStatus(r)]++; if (r.short > 0) o.short++; out.set(k, o); });
+    }); });
+    return Array.from(out.values()).sort((a, b) => a.mode.localeCompare(b.mode) || b.items - a.items || a.group.localeCompare(b.group));
+  }
+});
+dash.calc('inv_value', {
+  title: 'Stock value by location',
+  description: 'Quantity × Odoo unit cost, summed per location: Mxus factory, each supplier holding our stock, and on order (bought, not delivered).',
+  inputs: ['inventory', 'bom_items'],
+  fn: (inventory, bom_items) => {
+    const C = new Map(bom_items.map(i => [i.sku, +i.unit_cost || 0]));
+    const by = new Map([['Mxus factory', {location: 'Mxus factory', kind: 'at_mxus', value: 0, items: 0}]]);
+    const add = (loc, kind, v) => { if (!(v > 0)) return; const o = by.get(loc) || {location: loc, kind, value: 0, items: 0}; o.value += v; o.items++; by.set(loc, o); };
+    inventory.forEach(r => { const c = C.get(r.sku) || 0; add('Mxus factory', 'at_mxus', r.at_mxus * c); if (r.held_at) add('At ' + r.held_at, 'at_supplier', r.at_supplier * c); add('On order', 'on_order', r.on_order * c); });
+    const rank = {at_mxus: 0, at_supplier: 1, on_order: 2};
+    return Array.from(by.values()).map(o => ({...o, value: Math.round(o.value)})).sort((x, y) => rank[x.kind] - rank[y.kind] || y.value - x.value);
+  }
+});
+(function(){
+  const st = U.state; st.invgrpby = 'subassembly'; st.invgrp = ''; st.invgrpall = false; const TOP = 12;
+  const STAT = [['at_mxus', 'At Mxus', 3], ['at_supplier', 'Held at supplier', 2], ['on_order', 'On order', 1], ['none', 'Not in stock', 0]];
+  document.querySelectorAll('#invviz-legend i[data-inv]').forEach(i => { i.style.background = U.stageColor(+i.dataset.inv); });
+  const redraw = () => { dash.draw('invgrpchart'); dash.draw('invgrpchip'); dash.draw('invtable'); dash.draw('invcount'); };
+  U.invGroupOf = () => { const d = dash.data('inv_groups'); return d.status === 'ok' && d.data ? new Map(d.data.map(g => [g.sku, g[st.invgrpby].split(' | ')])) : new Map(); };
+  document.querySelectorAll('#invgrpby').forEach(s => { s.value = st.invgrpby; s.addEventListener('change', () => { st.invgrpby = s.value; st.invgrp = ''; st.invgrpall = false; redraw(); dash.draw('invgrpmore'); }); });
+  dash.draw('invgrpchart', el => {
+    const d = dash.data('inv_by_group');
+    if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'Inventory data failed to load.', 'u-err'); else el.replaceChildren(); return; }
+    const all = d.data.filter(r => r.mode === st.invgrpby);
+    if (!all.length) { U.msg(el, 'No items to show.'); return; }
+    const rows = st.invgrpall ? all : all.filter((r, i) => i < TOP || r.group === st.invgrp);
+    U.hbar(el, rows, {aria: 'Number of items per ' + (st.invgrpby === 'category' ? 'category' : 'sub-assembly') + ', split by where the stock is', key: r => r.group, label: r => r.group, bh: 18,
+      max: rs => d3.max(rs, r => r.items),
+      segs: r => STAT.map(([k, name, c]) => ({v: r[k], color: U.stageColor(c), name})).filter(s => s.v > 0),
+      end: r => r.items + (r.short ? ` · ${r.short} short` : ''),
+      tip: (r, s) => [r.group, `${s.name}: ${s.v} of ${r.items} items`, r.short ? `${r.short} short for the plan` : 'Nothing short for the plan', 'Click to list these items'],
+      click: r => { st.invgrp = st.invgrp === r.group ? '' : r.group; redraw(); },
+      dim: r => !!st.invgrp && st.invgrp !== r.group, mr: 100});
+  });
+  dash.draw('invgrpmore', b => {
+    const d = dash.data('inv_by_group'); const n = d.status === 'ok' && d.data ? d.data.filter(r => r.mode === st.invgrpby).length : 0;
+    b.classList.toggle('is-on', n > TOP);
+    b.textContent = st.invgrpall ? 'Show top ' + TOP : `Show all ${n} groups`;
+    b.onclick = () => { st.invgrpall = !st.invgrpall; dash.draw('invgrpchart'); dash.draw('invgrpmore'); };
+  });
+  dash.draw('invgrpchip', el => {
+    el.classList.toggle('is-on', !!st.invgrp);
+    if (!st.invgrp) { el.replaceChildren(); return; }
+    const t = document.createElement('span'); t.textContent = 'Table filtered to: ';
+    const b = document.createElement('b'); b.textContent = st.invgrp;
+    const x = document.createElement('button'); x.className = 'u-btn'; x.textContent = 'Show all'; x.addEventListener('click', () => { st.invgrp = ''; redraw(); });
+    el.replaceChildren(t, b, x);
+  });
+  dash.draw('invvalchart', el => {
+    const d = dash.data('inv_value');
+    if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'Inventory data failed to load.', 'u-err'); else el.replaceChildren(); return; }
+    if (!d.data.some(r => r.value > 0)) { U.msg(el, 'No stock or open orders recorded in Odoo yet, so there is no value to show.'); return; }
+    const col = {at_mxus: 3, at_supplier: 2, on_order: 1};
+    U.hbar(el, d.data, {aria: 'Value of our stock at each location', key: r => r.location, label: r => r.location, bh: 18,
+      max: rs => d3.max(rs, r => r.value), segs: r => [{v: r.value, color: U.stageColor(col[r.kind])}],
+      end: r => U.short$(r.value), tip: r => [r.location, `${U.money(r.value)} in ${r.items} item${r.items === 1 ? '' : 's'}`]});
+  });
 })();
 }
