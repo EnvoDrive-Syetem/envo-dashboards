@@ -1,0 +1,411 @@
+// UPT First 50 dashboard page logic. Data files come from scripts/upt-odoo.py (run by the Update dashboards workflow).
+// Small stand-in for the Claude dashboard runtime: loads the data files the GitHub job writes and redraws on change.
+window.dash = (function () {
+  const BASE = '../data/upt/';
+  const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot'];
+  const store = {}, calcs = {}, draws = {}; let cache = {};
+  let pending = null;
+  const schedule = () => { if (pending) return; pending = requestAnimationFrame(() => { pending = null; runAll(); }); };
+  const changed = () => { cache = {}; schedule(); };
+  FILES.forEach(f => {
+    store[f] = {status: 'loading', data: []};
+    fetch(BASE + f + '.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(j => { store[f] = {status: 'ok', data: j.rows || [], meta: j.meta}; changed(); })
+      .catch(() => { store[f] = {status: 'error', data: [], message: 'Could not load ' + f}; changed(); });
+  });
+  function data(id) {
+    if (store[id]) return store[id];
+    const c = calcs[id]; if (!c) return {status: 'missing', data: []};
+    if (cache[id]) return cache[id];
+    const ins = c.inputs.map(data);
+    const bad = ins.find(x => x.status !== 'ok');
+    if (bad) return {status: bad.status === 'error' ? 'error' : 'loading', data: null};
+    let r; try { r = {status: 'ok', data: c.fn(...ins.map(x => x.data))}; } catch (e) { console.error(id, e); r = {status: 'error', data: null, message: String(e)}; }
+    return (cache[id] = r);
+  }
+  function runOne(name) { const f = draws[name]; if (!f) return; document.querySelectorAll('[data-draw="' + name + '"]').forEach(el => { if (el.closest('[hidden]')) return; try { f(el); } catch (e) { console.error(name, e); } }); }
+  function runAll() { Object.keys(draws).forEach(runOne); }
+  let rt = null; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(schedule, 150); });
+  document.addEventListener('DOMContentLoaded', () => new MutationObserver(schedule).observe(document.getElementById('dash-root'), {attributes: true, attributeFilter: ['hidden'], subtree: true}));
+  return {
+    colors: ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--ok)'],
+    data, calc: (id, c) => { calcs[id] = c; }, onData: f => f(), loader() {}, refresh() {}, params: () => ({}), setParams() {}, resetParams() {}, setLink() {},
+    draw: (name, fn) => { if (fn) { draws[name] = fn; schedule(); } else runOne(name); }
+  };
+})();
+
+{
+window.U = (function(){
+  const money = d3.format('$,.0f'), num = d3.format(',~r');
+  const short$ = v => v>=1e6 ? '$'+d3.format(',.2f')(v/1e6)+'M' : v>=1e4 ? '$'+d3.format(',.1f')(v/1000)+'K' : money(v);
+  const pdate = d3.utcParse('%Y-%m-%d'), fdate = d3.utcFormat('%b %-d, %Y');
+  const fd = s => s ? fdate(pdate(s)) : '—';
+  const stageColor = i => ['var(--cds-chart-muted)', dash.colors[2], dash.colors[1], dash.colors[0], dash.colors[3]][i];
+  function tip(el){ let t=el.querySelector(':scope > .u-tip'); if(!t){t=document.createElement('div'); t.className='u-tip'; t.hidden=true; el.appendChild(t);} return {
+    show(ev,lines){ t.replaceChildren(...lines.map((l,i)=>{const d=document.createElement('div'); d.textContent=l; if(i===0) d.style.fontWeight='600'; return d;})); t.hidden=false;
+      const r=el.getBoundingClientRect(); let x=ev.clientX-r.left+12, y=ev.clientY-r.top+12; const w=t.offsetWidth; if(x+w>r.width) x=Math.max(0,ev.clientX-r.left-w-12); t.style.left=x+'px'; t.style.top=y+'px'; },
+    hide(){ t.hidden=true; } }; }
+  function msg(el,text,cls){ const p=document.createElement('p'); p.className=cls||'u-sub'; p.textContent=text; el.replaceChildren(p); }
+  function rows(tb, list, cells, key){ tb.replaceChildren(...list.map(r => { const tr=document.createElement('tr'); if(key) tr.dataset.key=r[key];
+    cells(r).forEach(c => { const td=tr.insertCell(); if (c && c.pill) { const s=document.createElement('span'); s.className='u-pill u-st-'+String(c.pill).replace(/ /g,'-'); s.textContent=c.pill; td.appendChild(s); } else if (c && c.sku) { const b=document.createElement('button'); b.className='u-link'; b.textContent=c.sku; b.title='Show where this part is used in the BOM'; b.addEventListener('click', () => U.openBom(c.sku)); td.appendChild(b); } else if (c && c.n !== undefined) { td.textContent=c.n; td.className='n'; } else { td.textContent = c==null ? '' : c; if (/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(td.textContent)) td.className = 'u-date'; } });
+    return tr; })); }
+  function hbar(el, rows, opt){ 
+    const W = el.clientWidth || 600, bh = opt.bh || 18, gap = 6;
+    const svg = d3.select(el).selectAll('svg').data([0]).join('svg').attr('role','img').attr('aria-label', opt.aria);
+    const lab = svg.selectAll('text.tmp').data(rows).join('text').attr('class','tmp').text(opt.label);
+    const lw = Math.min(W*0.45, d3.max(lab.nodes(), n => n.getComputedTextLength()) || 80) + 10; lab.remove();
+    const m = {l: lw, r: 48, t: 2, b: 4}, H = m.t + rows.length*(bh+gap) + m.b;
+    svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const x = d3.scaleLinear().domain([0, opt.max(rows) || 1]).range([m.l, W - m.r]);
+    const tp = tip(el);
+    const g = svg.selectAll('g.r').data(rows, opt.key).join(e => { const r = e.append('g').attr('class','r'); r.append('text').attr('class','nm'); r.append('text').attr('class','vl'); r.append('g').attr('class','segs'); return r; })
+      .attr('transform', (r,i) => `translate(0,${m.t + i*(bh+gap)})`);
+    g.select('text.nm').attr('x', m.l-8).attr('y', bh/2).attr('dy','0.35em').attr('text-anchor','end').text(opt.label)
+      .each(function(){ let t = this.textContent; while (this.getComputedTextLength() > lw - 12 && t.length > 4) { t = t.slice(0, -2); this.textContent = t.trimEnd() + '…'; } });
+    g.each(function(r){ let acc=0; const segs = opt.segs(r).map(s => { const o={...s, x0: acc, y: s.y||0, h: s.h||bh}; if(!s.overlay) acc+=s.v; else o.x0=0; return o; });
+      d3.select(this).select('g.segs').selectAll('rect').data(segs).join('rect').attr('x', s => x(s.x0)).attr('y', s => s.y).attr('height', s => s.h)
+        .attr('width', s => Math.max(0, x(s.x0+s.v)-x(s.x0) - (s.overlay?0:1))).style('fill', s => s.color)
+        .on('pointermove', (ev, s) => tp.show(ev, opt.tip(r, s))).on('pointerleave', () => tp.hide());
+      d3.select(this).select('text.vl').attr('x', x(opt.endv ? opt.endv(r) : acc) + 6).attr('y', bh/2).attr('dy','0.35em').text(opt.end(r)); });
+  }
+  return {money, num, short$, fd, pdate, stageColor, tip, msg, rows, hbar, state:{status:'short', vendor:'', vehicle:''}};
+})();
+document.querySelectorAll('#where-legend i[data-stage]').forEach(i => { i.style.background = U.stageColor(+i.dataset.stage); });
+document.querySelectorAll('i[data-spend]').forEach(i => { i.style.background = +i.dataset.spend===0 ? 'var(--cds-chart-muted)' : dash.colors[0]; });
+document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i.dataset.plan===0 ? 'var(--cds-chart-muted)' : dash.colors[0]; });
+(function(){
+  const tiles = () => document.querySelectorAll('.u-tile[data-panel]');
+  const panels = () => document.querySelectorAll('.u-panel');
+  let lastTile = null;
+  function open(tile){
+    const id = tile && tile.getAttribute('aria-expanded') !== 'true' ? tile.dataset.panel : null;
+    panels().forEach(p => { p.hidden = p.id !== id; });
+    tiles().forEach(t => t.setAttribute('aria-expanded', t === tile && id ? 'true' : 'false'));
+    document.querySelectorAll('.u-scrim').forEach(x => { x.hidden = !id; });
+    document.body.classList.toggle('u-locked', !!id);
+    if (id && tile.dataset.status !== undefined) { U.state.status = tile.dataset.status; document.querySelectorAll('#stsel').forEach(s => { s.value = U.state.status; }); dash.draw('shorttable'); dash.draw('shortcount'); }
+    if (id) { const p = document.getElementById(id); if (p) { p.scrollTop = 0; const c = p.querySelector('.u-close'); if (c) c.focus({preventScroll: true}); } }
+    else if (lastTile) lastTile.focus({preventScroll: true});
+    if (tile && id) lastTile = tile;
+  }
+  tiles().forEach(t => t.addEventListener('click', () => open(t)));
+  U.state.bomveh = 'UPT-ATV'; U.state.bomq = ''; U.state.bomOpen = new Set(); U.state.bomAll = false;
+  const redrawBom = () => { dash.draw('bomtree'); dash.draw('bomcount'); };
+  U.openBom = (sku) => {
+    U.state.bomq = sku; U.state.bomveh = '';
+    document.querySelectorAll('#bomq').forEach(i => { i.value = sku; });
+    document.querySelectorAll('#bomveh').forEach(s => { s.value = ''; });
+    const t = document.querySelector('.u-tile[data-panel="p-bom"]');
+    if (t && t.getAttribute('aria-expanded') !== 'true') { if (document.querySelector('.u-panel:not([hidden])')) open(null); open(t); } else redrawBom();
+    redrawBom();
+  };
+  document.querySelectorAll('#bomveh').forEach(s => { s.value = U.state.bomveh; s.addEventListener('change', () => { U.state.bomveh = s.value; U.state.bomOpen = new Set(); U.state.bomAll = false; redrawBom(); }); });
+  let qt = null;
+  document.querySelectorAll('#bomq').forEach(i => i.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { U.state.bomq = i.value.trim(); redrawBom(); }, 200); }));
+  document.querySelectorAll('#bomexp').forEach(b => b.addEventListener('click', () => { U.state.bomAll = true; U.state.bomOpen = new Set(); redrawBom(); }));
+  document.querySelectorAll('#bomcol').forEach(b => b.addEventListener('click', () => { U.state.bomAll = false; U.state.bomOpen = new Set(); redrawBom(); }));
+  document.querySelectorAll('[data-close], .u-scrim').forEach(b => b.addEventListener('click', () => open(null)));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.u-panel:not([hidden])')) open(null); });
+  document.querySelectorAll('#stsel').forEach(s => { s.value = U.state.status; s.addEventListener('change', () => { U.state.status = s.value; dash.draw('shorttable'); dash.draw('shortcount'); }); });
+  document.querySelectorAll('#vehsel').forEach(s => s.addEventListener('change', () => { U.state.vehicle = s.value; dash.draw('wherechart'); }));
+  let was = [];
+  window.addEventListener('beforeprint', () => { was = Array.from(panels()).map(p => p.hidden); panels().forEach(p => { p.hidden = false; }); });
+  window.addEventListener('afterprint', () => { panels().forEach((p,i) => { if (was.length) p.hidden = was[i]; }); });
+})();
+}
+
+{
+const n0 = v => +v || 0;
+dash.calc('build_plan', {
+  title: 'Buildable vehicles by type',
+  description: 'Gives stock at Mxus (at Mxus + in vehicles) to each vehicle type in plan order, up to its planned number; a vehicle counts only if all its sub-assemblies are there.',
+  inputs: ['plan_mix', 'vehicle_bom', 'subassemblies'],
+  fn: (plan_mix, vehicle_bom, subassemblies) => {
+    const left = new Map(subassemblies.map(s => [s.sku, n0(s.at_mxus) + n0(s.assembled)]));
+    const name = new Map(subassemblies.map(s => [s.sku, s.item]));
+    return plan_mix.map(p => {
+      const its = vehicle_bom.filter(b => b.vehicle === p.vehicle);
+      let lim = null, n = n0(p.planned);
+      its.forEach(b => { const can = Math.floor((left.get(b.sku) || 0) / n0(b.qty)); if (can < n) { n = Math.max(0, can); lim = b.sku; } });
+      its.forEach(b => left.set(b.sku, (left.get(b.sku) || 0) - n * n0(b.qty)));
+      return {vehicle: p.vehicle, planned: n0(p.planned), buildable: n, missing: n0(p.planned) - n, limited_by: n < n0(p.planned) && lim ? name.get(lim) : '—'};
+    });
+  }
+});
+dash.calc('sa_gaps', {
+  title: 'Sub-assemblies not yet at Mxus',
+  description: 'Sub-assemblies where at Mxus + in vehicles is below the quantity the plan needs.',
+  inputs: ['subassemblies'],
+  fn: (subassemblies) => subassemblies.filter(s => n0(s.at_mxus) + n0(s.assembled) < n0(s.target))
+    .map(s => ({sku: s.sku, item: s.item, drawing: s.drawing || '', target: n0(s.target), at_mxus: n0(s.at_mxus), at_supplier: n0(s.at_supplier), in_production: n0(s.in_production), not_ordered: n0(s.not_ordered), next_eta: s.next_eta || ''}))
+    .sort((a,b) => b.not_ordered - a.not_ordered || (a.at_mxus/a.target) - (b.at_mxus/b.target))
+});
+dash.calc('shortlist', {
+  title: 'Parts shortage list',
+  description: 'Short = need − at Mxus − at supplier − on order. Order by = need-by date − lead time. Late if past; order this week if within 7 days.',
+  inputs: ['parts'],
+  fn: (parts) => {
+    const today = new Date(); today.setUTCHours(0,0,0,0);
+    return parts.map(p => {
+      const need = n0(p.need), mx = n0(p.at_mxus), at = n0(p.at_supplier), oo = n0(p.on_order), lead = n0(p.lead_days);
+      const short = Math.max(0, Math.round((need - mx - at - oo) * 10) / 10);
+      const ob = new Date(new Date(p.need_by + 'T00:00:00Z').getTime() - lead * 864e5);
+      const days = Math.round((ob - today) / 864e5);
+      const status = short <= 0 ? 'Covered' : days < 0 ? 'Late' : days <= 7 ? 'Order now' : 'Short';
+      return {sku: p.sku, part: p.part, vendor: p.vendor, drawing: p.drawing || '', used_in: p.used_in, need, at_mxus: mx, at_supplier: at, on_order: oo, short, order_by: ob.toISOString().slice(0,10), status};
+    }).sort((a,b) => (a.short>0?0:1) - (b.short>0?0:1) || a.order_by.localeCompare(b.order_by) || b.short - a.short);
+  }
+});
+dash.calc('supplier_stock', {
+  title: 'Our stock held at suppliers',
+  description: 'Sub-assemblies and parts we own that are stored at a supplier, by supplier.',
+  inputs: ['subassemblies', 'parts'],
+  fn: (subassemblies, parts) => [
+    ...subassemblies.filter(s => n0(s.at_supplier) > 0).map(s => ({id: s.sku, location: s.supplier_location, item: s.item, kind: 'Sub-assembly', qty: n0(s.at_supplier)})),
+    ...parts.filter(p => n0(p.at_supplier) > 0).map(p => ({id: p.sku, location: p.supplier_location, item: p.part, kind: 'Part', qty: n0(p.at_supplier)}))
+  ].sort((a,b) => a.location.localeCompare(b.location) || a.kind.localeCompare(b.kind) || b.qty - a.qty)
+});
+dash.calc('arrivals', {
+  title: 'Arrivals at Mxus',
+  description: 'Sub-assemblies with an expected arrival date: quantity in production plus held at supplier.',
+  inputs: ['subassemblies'],
+  fn: (subassemblies) => subassemblies.filter(s => s.next_eta).map(s => ({sku: s.sku, item: s.item, next_eta: s.next_eta, coming: n0(s.in_production) + n0(s.at_supplier), from: s.supplier_location || s.made_by})).sort((a,b) => a.next_eta.localeCompare(b.next_eta))
+});
+dash.calc('vendor_spend', {
+  title: 'PO value by vendor',
+  description: 'Sum of PO amount (committed) and amount paid, per vendor.',
+  inputs: ['pos'],
+  fn: (pos) => Array.from(d3.rollup(pos, v => ({committed: d3.sum(v, d => n0(d.amount)), paid: d3.sum(v, d => n0(d.paid))}), d => d.vendor), ([vendor, s]) => ({vendor, ...s})).sort((a,b) => b.committed - a.committed)
+});
+dash.calc('kpis', {
+  title: 'Headline figures',
+  description: 'Totals of the build plan, shortage list, supplier stock, POs and arrivals.',
+  inputs: ['build_plan', 'shortlist', 'supplier_stock', 'pos', 'arrivals'],
+  fn: (build_plan, shortlist, supplier_stock, pos, arrivals) => {
+    const committed = d3.sum(pos, p => n0(p.amount)), paid = d3.sum(pos, p => n0(p.paid));
+    return [{
+      kit_complete: d3.sum(build_plan, b => b.buildable),
+      kit_mix: build_plan.filter(b => b.buildable > 0).map(b => `${b.buildable} ${b.vehicle}`).join(', ') || 'none yet',
+      parts_short: shortlist.filter(r => r.short > 0).length,
+      order_now: shortlist.filter(r => r.status === 'Order now' || r.status === 'Late').length,
+      late: shortlist.filter(r => r.status === 'Late').length,
+      held_lines: supplier_stock.length,
+      held_locations: Array.from(new Set(supplier_stock.map(s => s.location))).join(', ') || '—',
+      committed, paid_pct: committed ? Math.round(paid / committed * 100) + '%' : '0%',
+      next_eta: arrivals.length ? arrivals[0].next_eta : '', next_eta_item: arrivals.length ? arrivals[0].item : ''
+    }];
+  }
+});
+}
+
+{
+const n0 = v => +v || 0;
+const K = () => { const k = dash.data('kpis'); return k.status === 'ok' && k.data && k.data[0] ? k.data[0] : null; };
+const txt = (name, f) => dash.draw(name, el => { const k = K(); el.textContent = k ? f(k) : '—'; el.classList.toggle('dash-skeleton', !k && dash.data('kpis').status === 'loading'); });
+txt('kit', k => k.kit_complete); txt('t_kit', k => k.kit_complete); txt('kitmix', k => k.kit_mix); txt('t_kitmix', k => k.kit_mix);
+txt('short', k => k.parts_short); txt('t_short', k => k.parts_short);
+txt('ordnow', k => k.order_now); txt('t_now', k => k.order_now);
+dash.draw('t_nowtone', el => { const k = K(); el.classList.toggle('is-bad', !!(k && k.late > 0)); el.classList.toggle('is-warn', !!(k && !k.late && k.order_now > 0)); }); txt('t_late', k => k.late);
+txt('t_held', k => k.held_lines); txt('t_heldloc', k => k.held_locations);
+txt('t_comm', k => U.short$(k.committed)); txt('t_paid', k => k.paid_pct);
+txt('t_eta', k => U.fd(k.next_eta)); txt('t_etai', k => k.next_eta_item);
+
+const table = (name, src, key, cells, filter) => dash.draw(name, tb => {
+  const d = dash.data(src);
+  if (d.status !== 'ok' || !d.data) { tb.replaceChildren(); if (d.status === 'error') { const td = tb.insertRow().insertCell(); td.colSpan = 10; td.className = 'u-err'; td.textContent = 'Data failed to load.'; } return; }
+  const list = filter ? d.data.filter(filter) : d.data;
+  if (!list.length) { tb.replaceChildren(); const td = tb.insertRow().insertCell(); td.colSpan = 12; td.className = 'u-sub'; td.textContent = 'Nothing here yet.'; return; }
+  U.rows(tb, list, cells, key);
+});
+const snapRow = () => { const d = dash.data('snapshot'); return d.status === 'ok' && d.data && d.data[0] ? d.data[0] : null; };
+dash.draw('refreshed', el => { const s = snapRow(); el.textContent = s ? new Date(s.refreshed_at).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '—'; });
+['plantot', 't_plantot'].forEach(n => dash.draw(n, el => { const s = snapRow(); el.textContent = s ? U.num(s.planned_total) : '—'; }));
+dash.draw('noplan', el => { const s = snapRow(); el.textContent = s && !(+s.planned_total > 0) ? 'No vehicle plan in Odoo yet. Add manufacturing orders for the UPT vehicles and the needs, shortages and buildable counts will fill in.' : ''; });
+table('buildtable', 'build_plan', 'vehicle', r => [r.vehicle, {n: r.planned}, {n: r.buildable}, {n: r.missing}, r.limited_by]);
+table('gaptable', 'sa_gaps', 'sku', r => [r.item, r.drawing || '', {n: U.num(r.target)}, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, {n: U.num(r.in_production)}, {n: U.num(r.not_ordered)}, U.fd(r.next_eta)]);
+const shortFilter = r => (!U.state.vendor || r.vendor === U.state.vendor) && (U.state.status === '' || (U.state.status === 'short' ? r.short > 0 : (r.status === 'Order now' || r.status === 'Late')));
+table('shorttable', 'shortlist', 'sku', r => [{pill: r.status}, r.part, r.vendor, {n: U.num(r.need)}, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, {n: U.num(r.on_order)}, {n: U.num(r.short)}, U.fd(r.order_by), r.drawing || '', {sku: r.sku}], shortFilter);
+dash.draw('shortcount', el => { const d = dash.data('shortlist'); const n = d.status === 'ok' && d.data ? d.data.filter(shortFilter).length : null; el.textContent = n === null ? '—' : `${n} part${n === 1 ? '' : 's'} shown`; });
+dash.draw('vensel', sel => {
+  const s = dash.data('parts'); const vs = s.status === 'ok' ? Array.from(new Set(s.data.map(r => r.vendor))).sort() : [];
+  sel.replaceChildren(new Option('All vendors', ''), ...vs.map(x => new Option(x)));
+  sel.value = U.state.vendor; sel.onchange = () => { U.state.vendor = sel.value; dash.draw('shorttable'); dash.draw('shortcount'); };
+});
+table('heldtable', 'supplier_stock', 'id', r => [r.location, r.item, r.kind, {n: U.num(r.qty)}]);
+table('potable', 'pos', 'po', r => [r.po, r.vendor, r.pi_ref, {pill: r.status}, {n: U.money(n0(r.amount))}, {n: U.money(n0(r.paid))}, U.fd(r.expected)]);
+table('etatable', 'arrivals', 'sku', r => [U.fd(r.next_eta), r.item, {n: U.num(r.coming)}, r.from]);
+
+dash.draw('planchart', el => {
+  const d = dash.data('build_plan');
+  if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'Build plan failed to load.', 'u-err'); else el.replaceChildren(); return; }
+  U.hbar(el, d.data, {aria: 'Planned vehicles and vehicles buildable now, by vehicle type', key: r => r.vehicle, label: r => r.vehicle, bh: 22,
+    max: rows => d3.max(rows, r => r.planned),
+    segs: r => [{v: r.planned, color: 'var(--cds-chart-muted)', name: 'Planned', overlay: true}, {v: r.buildable, color: dash.colors[0], name: 'Buildable now', overlay: true, y: 5, h: 12}],
+    endv: r => r.planned, end: r => `${r.buildable} of ${r.planned}`,
+    tip: (r) => [r.vehicle, `Planned ${r.planned}`, `Buildable now ${r.buildable}`, r.limited_by !== '—' ? `Limited by ${r.limited_by}` : 'Fully covered']});
+});
+dash.draw('wherechart', el => {
+  const d = dash.data('subassemblies');
+  if (d.status !== 'ok') { if (d.status === 'error') U.msg(el, 'Sub-assembly data failed to load.', 'u-err'); else el.replaceChildren(); return; }
+  const rows = d.data.filter(r => n0(r.target) > 0 && (!U.state.vehicle || String(r.used_in).split(', ').includes(U.state.vehicle)));
+  if (!rows.length) { U.msg(el, 'Nothing needed yet: there is no vehicle plan in Odoo for this selection.'); return; }
+  const keys = ['not_ordered','in_production','at_supplier','at_mxus','assembled'], names = ['Not ordered','In production','Held at supplier','At Mxus','In vehicles'];
+  U.hbar(el, rows, {aria: 'Quantity of each sub-assembly needed for the plan, split by where it is', key: r => r.sku, label: r => r.item,
+    max: () => 1, segs: r => keys.map((k,i) => ({v: n0(r[k]) / (n0(r.target) || 1), q: n0(r[k]), color: U.stageColor(i), name: names[i]})).filter(s => s.q > 0),
+    end: r => U.num(n0(r.target)),
+    tip: (r, s) => [r.item, `${s.name}: ${U.num(s.q)} of ${U.num(n0(r.target))}${s.name === 'Held at supplier' && r.supplier_location ? ' (' + r.supplier_location + ')' : ''}`, `Made by ${r.made_by}`, r.next_eta ? `Next arrival ${U.fd(r.next_eta)}` : ''].filter(Boolean)});
+});
+dash.draw('spendchart', el => {
+  const d = dash.data('vendor_spend');
+  if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'PO data failed to load.', 'u-err'); else el.replaceChildren(); return; }
+  U.hbar(el, d.data, {aria: 'PO value committed and paid per vendor', key: r => r.vendor, label: r => r.vendor, bh: 18,
+    max: rows => d3.max(rows, r => r.committed),
+    segs: r => [{v: r.committed, color: 'var(--cds-chart-muted)', overlay: true}, {v: r.paid, color: dash.colors[0], overlay: true, y: 5, h: 8}],
+    endv: r => r.committed, end: r => U.short$(r.committed),
+    tip: r => [r.vendor, `Committed ${U.money(r.committed)}`, `Paid ${U.money(r.paid)}`]});
+});
+}
+
+{
+dash.calc('bom_stats', {
+  title: 'BOM size',
+  description: 'Number of sub-assembly products in Odoo, and how many items have a drawing.',
+  inputs: ['bom_items'],
+  fn: (bom_items) => [{subassemblies: bom_items.filter(i => i.kind === 'Sub-assembly').length, drawings: bom_items.filter(i => i.drawing).length}]
+});
+(function(){
+  const S = name => { const d = dash.data(name); return d.status === 'ok' && d.data ? d.data : null; };
+  const bs = name => dash.draw(name, el => { const d = dash.data('bom_stats'); const r = d.status === 'ok' && d.data ? d.data[0] : null; el.textContent = r ? (name === 't_bom' ? r.subassemblies : r.drawings) : '—'; });
+  bs('t_bom'); bs('t_bomdw');
+  const vehName = s => String(s || '').replace(/^UPT /, '');
+  function model(){
+    const items = S('bom_items'), lines = S('bom_lines'), plan = S('plan_mix');
+    if (!items || !lines) return null;
+    const I = new Map(items.map(i => [i.sku, i]));
+    const kids = new Map(); lines.forEach(l => { if (!kids.has(l.parent)) kids.set(l.parent, []); kids.get(l.parent).push(l); });
+    kids.forEach(a => a.sort((x, y) => (x.seq || 0) - (y.seq || 0)));
+    const planned = new Map((plan || []).map(p => [p.vehicle, +p.planned || 0]));
+    const vehicles = items.filter(i => i.kind === 'Vehicle');
+    const invd = S('inventory'); window.U_inv = new Map((invd || []).map(r => [r.sku, r]));
+    return {I, kids, planned, vehicles};
+  }
+  const fmtq = q => d3.format(',~r')(Math.round(q * 1000) / 1000);
+  function cellsFor(tr, it, perVeh, forPlan, depth, hasKids, open, pathText){
+    const td0 = tr.insertCell(); td0.style.paddingLeft = (8 + depth * 18) + 'px';
+    const tw = document.createElement('span'); tw.className = 'u-tw'; tw.textContent = hasKids ? (open ? '▾' : '▸') : ''; td0.appendChild(tw);
+    td0.appendChild(document.createTextNode(it.name));
+    if (it.kind && it.kind !== 'Part') { const k = document.createElement('span'); k.className = 'u-k'; k.textContent = it.kind; td0.appendChild(k); }
+    if (pathText) { const p = document.createElement('span'); p.className = 'u-path'; p.textContent = pathText; td0.appendChild(p); }
+    tr.insertCell().textContent = it.sku;
+    const dw = tr.insertCell();
+    if (it.drawing && /^https?:\/\//.test(it.drawing_url || '')) { const a = document.createElement('a'); a.href = it.drawing_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.drawing; dw.appendChild(a); }
+    else dw.textContent = it.drawing || '';
+    tr.insertCell().textContent = it.vendor || '';
+    const c4 = tr.insertCell(); c4.className = 'n'; c4.textContent = perVeh == null ? '' : fmtq(perVeh);
+    const c5 = tr.insertCell(); c5.className = 'n'; c5.textContent = forPlan == null ? '' : fmtq(forPlan);
+    const iv = (window.U_inv || new Map()).get(it.sku);
+    const ca = tr.insertCell(); ca.className = 'n'; ca.textContent = iv ? fmtq(iv.at_mxus) : '';
+    const cb = tr.insertCell(); cb.className = 'n'; cb.textContent = iv ? (iv.at_supplier ? fmtq(iv.at_supplier) + (iv.held_at ? ' (' + iv.held_at + ')' : '') : '0') : '';
+    const cc = tr.insertCell(); cc.className = 'n'; cc.textContent = iv ? fmtq(iv.on_order) : '';
+    const c6 = tr.insertCell(); c6.className = 'n'; c6.textContent = it.lead_days == null ? '' : it.lead_days;
+    const c7 = tr.insertCell(); c7.className = 'n'; c7.textContent = it.unit_cost ? U.money(it.unit_cost) : '';
+  }
+  let shown = 0;
+  dash.draw('bomtree', tb => {
+    const m = model(); shown = 0;
+    if (!m) { tb.replaceChildren(); if (['bom_items','bom_lines'].some(n => dash.data(n).status === 'error')) { const td = tb.insertRow().insertCell(); td.colSpan = 8; td.className = 'u-err'; td.textContent = 'BOM data failed to load.'; } return; }
+    const st = U.state; st.bomClosed = st.bomClosed || new Set();
+    const roots = st.bomveh ? m.vehicles.filter(v => v.sku === st.bomveh) : m.vehicles;
+    const out = [];
+    const q = (st.bomq || '').toLowerCase();
+    if (q) {
+      const hits = new Map();
+      const walk = (veh, sku, mult, path) => (m.kids.get(sku) || []).forEach(l => {
+        const it = m.I.get(l.child); if (!it) return; const qty = mult * l.qty;
+        const hay = [it.name, it.sku, it.drawing, it.vendor].join(' ').toLowerCase();
+        if (hay.includes(q)) { const k = veh.sku + '|' + it.sku; const h = hits.get(k) || {it, veh, per: 0, path: path.join(' › ')}; h.per += qty; hits.set(k, h); }
+        walk(veh, it.sku, qty, path.concat(it.name));
+      });
+      roots.forEach(v => walk(v, v.sku, 1, [vehName(v.name)]));
+      Array.from(hits.values()).forEach(h => { const tr = document.createElement('tr'); tr.dataset.key = h.it.sku; cellsFor(tr, h.it, h.per, h.per * (m.planned.get(vehName(h.veh.name)) || 0), 0, false, false, h.path); out.push(tr); });
+    } else {
+      const isOpen = (path, depth) => st.bomAll ? !st.bomClosed.has(path) : (st.bomOpen.has(path) || (depth === 0 && roots.length === 1 && !st.bomClosed.has(path)));
+      const add = (veh, it, per, depth, path) => {
+        const ks = m.kids.get(it.sku) || []; const open = ks.length > 0 && isOpen(path, depth);
+        const tr = document.createElement('tr'); tr.dataset.key = it.sku; tr.className = 'lv' + depth + (ks.length ? ' u-node' : '');
+        cellsFor(tr, it, depth === 0 ? null : per, depth === 0 ? null : per * (m.planned.get(vehName(veh.name)) || 0), depth, ks.length > 0, open, '');
+        if (ks.length) tr.addEventListener('click', () => {
+          if (open) { if (st.bomAll || depth === 0) st.bomClosed.add(path); st.bomOpen.delete(path); }
+          else { st.bomClosed.delete(path); st.bomOpen.add(path); }
+          dash.draw('bomtree'); dash.draw('bomcount');
+        });
+        out.push(tr);
+        if (open) ks.forEach((l, i) => { const c = m.I.get(l.child); if (c) add(veh, c, per * l.qty, depth + 1, path + '/' + i + ':' + c.sku); });
+      };
+      roots.forEach(v => add(v, v, 1, 0, v.sku));
+    }
+    shown = out.length;
+    tb.replaceChildren(...out);
+  });
+  dash.draw('bomcount', el => {
+    const m = model(); if (!m) { el.textContent = '—'; return; }
+    el.textContent = U.state.bomq ? `${shown} match${shown === 1 ? '' : 'es'} for “${U.state.bomq}”${U.state.bomveh ? '' : ' across all vehicles'}` : `${shown} rows shown`;
+  });
+})();
+}
+
+{
+dash.calc('inventory', {
+  title: 'Inventory by location',
+  description: 'x',
+  inputs: ['subassemblies', 'parts'],
+  fn: (subassemblies, parts) => {
+    const v = x => +x || 0;
+    const sa = subassemblies.filter(s => s.kind === 'Sub-assembly').map(s => ({sku: s.sku, item: s.item, kind: 'Sub-assembly', drawing: s.drawing || '', vendor: s.made_by || '',
+      at_mxus: v(s.at_mxus) + v(s.assembled), at_supplier: v(s.at_supplier), held_at: s.supplier_location || '', on_order: v(s.in_production), need: v(s.target),
+      short: Math.max(0, v(s.target) - v(s.at_mxus) - v(s.assembled) - v(s.at_supplier) - v(s.in_production))}));
+    const pt = parts.map(p => ({sku: p.sku, item: p.part, kind: 'Part', drawing: p.drawing || '', vendor: p.vendor || '',
+      at_mxus: v(p.at_mxus), at_supplier: v(p.at_supplier), held_at: p.supplier_location || '', on_order: v(p.on_order), need: v(p.need),
+      short: Math.max(0, Math.round((v(p.need) - v(p.at_mxus) - v(p.at_supplier) - v(p.on_order)) * 10) / 10)}));
+    return sa.concat(pt);
+  }
+});
+dash.calc('inv_stats', {
+  title: 'Inventory counts',
+  description: 'x',
+  inputs: ['inventory'],
+  fn: (inventory) => [{items_in_stock: inventory.filter(r => r.at_mxus > 0 || r.at_supplier > 0).length, held_items: inventory.filter(r => r.at_supplier > 0).length}]
+});
+(function(){
+  const st = U.state; st.invloc = ''; st.invkind = ''; st.invq = '';
+  const redraw = () => { dash.draw('invtable'); dash.draw('invcount'); };
+  document.querySelectorAll('#invkind').forEach(s => s.addEventListener('change', () => { st.invkind = s.value; redraw(); }));
+  let t = null;
+  document.querySelectorAll('#invq').forEach(i => i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.invq = i.value.trim().toLowerCase(); redraw(); }, 200); }));
+  const stat = (name, f) => dash.draw(name, el => { const d = dash.data('inv_stats'); const r = d.status === 'ok' && d.data ? d.data[0] : null; el.textContent = r ? f(r) : '—'; });
+  stat('t_inv', r => r.items_in_stock); stat('t_invsup', r => r.held_items);
+  const rowsNow = () => { const d = dash.data('inventory'); if (d.status !== 'ok' || !d.data) return null;
+    return d.data.filter(r => (!st.invkind || r.kind === st.invkind)
+      && (!st.invloc || (st.invloc === 'Mxus' ? r.at_mxus > 0 : st.invloc === '__order' ? r.on_order > 0 : (r.held_at === st.invloc && r.at_supplier > 0)))
+      && (!st.invq || [r.item, r.sku, r.drawing, r.vendor].join(' ').toLowerCase().includes(st.invq)))
+      .sort((a, b) => (b.at_mxus + b.at_supplier) - (a.at_mxus + a.at_supplier) || a.item.localeCompare(b.item)); };
+  dash.draw('invloc', sel => {
+    const d = dash.data('inventory'); const locs = d.status === 'ok' && d.data ? Array.from(new Set(d.data.filter(r => r.at_supplier > 0 && r.held_at).map(r => r.held_at))).sort() : [];
+    sel.replaceChildren(new Option('All locations', ''), new Option('Mxus factory (China)', 'Mxus'), ...locs.map(l => new Option('Held at ' + l, l)), new Option('On order', '__order'));
+    sel.value = st.invloc; sel.onchange = () => { st.invloc = sel.value; redraw(); };
+  });
+  dash.draw('invsum', el => {
+    const d = dash.data('inventory'); if (d.status !== 'ok' || !d.data) { el.replaceChildren(); return; }
+    const by = new Map([['Mxus factory', {items: 0, units: 0}]]);
+    d.data.forEach(r => { if (r.at_mxus > 0) { const b = by.get('Mxus factory'); b.items++; b.units += r.at_mxus; }
+      if (r.at_supplier > 0 && r.held_at) { const k = 'At ' + r.held_at; const b = by.get(k) || {items: 0, units: 0}; b.items++; b.units += r.at_supplier; by.set(k, b); } });
+    el.replaceChildren(...Array.from(by, ([k, b]) => { const s = document.createElement('span'); const strong = document.createElement('b'); strong.textContent = k + ': '; s.appendChild(strong); s.appendChild(document.createTextNode(`${b.items} items, ${U.num(Math.round(b.units))} units`)); return s; }));
+  });
+  dash.draw('invtable', tb => {
+    const rows = rowsNow();
+    if (!rows) { tb.replaceChildren(); return; }
+    U.rows(tb, rows, r => [r.item, {sku: r.sku}, r.kind, r.drawing, r.vendor, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, r.held_at, {n: U.num(r.on_order)}, {n: U.num(r.need)}, {n: U.num(r.short)}], 'sku');
+  });
+  dash.draw('invcount', el => { const r = rowsNow(); el.textContent = r ? `${r.length} item${r.length === 1 ? '' : 's'} shown · click a SKU to see where it is used in the BOM` : '—'; });
+})();
+}
