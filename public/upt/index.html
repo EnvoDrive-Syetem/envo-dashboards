@@ -28,14 +28,20 @@
     <p class="u-take" id="takeaway"><b data-draw="kit" data-source="kpis" data-field="kit_complete" data-row="0">—</b> of <span data-draw="plantot" data-source="snapshot" data-field="planned_total" data-row="0">—</span> planned vehicles can be built now from stock at Mxus (<span data-draw="kitmix" data-source="kpis" data-field="kit_mix" data-row="0">—</span>). <b data-draw="short" data-source="kpis" data-field="parts_short" data-row="0">—</b> parts are short, and <b data-draw="ordnow" data-source="kpis" data-field="order_now" data-row="0">—</b> must be ordered this week.</p>
   </header>
 
+  <nav class="u-tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-tab="tab-overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="tab-bom" aria-selected="false">BOM &amp; drawings</button>
+    <button role="tab" data-tab="tab-inventory" aria-selected="false">Inventory</button>
+  </nav>
+
   <section class="u-tiles" id="kpis">
     <button class="u-card u-tile" id="tile-build" data-panel="p-build" aria-expanded="false" aria-controls="p-build"><span class="u-lab">Buildable now at Mxus</span><span class="u-big"><span data-draw="t_kit" data-source="kpis" data-field="kit_complete" data-row="0">—</span> / <span data-draw="t_plantot" data-source="snapshot" data-field="planned_total" data-row="0">—</span></span><span class="u-note" data-draw="t_kitmix" data-source="kpis" data-field="kit_mix" data-row="0">—</span><span class="u-more">By vehicle type →</span></button>
     <button class="u-card u-tile" id="tile-short" data-panel="p-short" data-status="short" aria-expanded="false" aria-controls="p-short"><span class="u-lab">Parts short</span><span class="u-big" data-draw="t_short" data-source="kpis" data-field="parts_short" data-row="0">—</span><span class="u-note">Stock + on order below need</span><span class="u-more">See parts →</span></button>
     <button class="u-card u-tile" id="tile-now" data-draw="t_nowtone" data-source="kpis" data-panel="p-short" data-status="now" aria-expanded="false" aria-controls="p-short"><span class="u-lab">Order this week</span><span class="u-big" data-draw="t_now" data-source="kpis" data-field="order_now" data-row="0">—</span><span class="u-note"><span data-draw="t_late" data-source="kpis" data-field="late" data-row="0">—</span> already late</span><span class="u-more">What to order →</span></button>
-    <button class="u-card u-tile" id="tile-held" data-panel="p-held" aria-expanded="false" aria-controls="p-held"><span class="u-lab">Inventory at Mxus &amp; suppliers</span><span class="u-big" data-draw="t_inv" data-source="inv_stats" data-field="items_in_stock" data-row="0">—</span><span class="u-note">items in stock · <span data-draw="t_invsup" data-source="inv_stats" data-field="held_items" data-row="0">—</span> of them held at suppliers</span><span class="u-more">Stock by location →</span></button>
+    <button class="u-card u-tile" id="tile-held" data-tab="tab-inventory"><span class="u-lab">Inventory at Mxus &amp; suppliers</span><span class="u-big" data-draw="t_inv" data-source="inv_stats" data-field="items_in_stock" data-row="0">—</span><span class="u-note">items in stock · <span data-draw="t_invsup" data-source="inv_stats" data-field="held_items" data-row="0">—</span> of them held at suppliers</span><span class="u-more">Open inventory →</span></button>
     <button class="u-card u-tile" id="tile-po" data-panel="p-po" aria-expanded="false" aria-controls="p-po"><span class="u-lab">PO value committed</span><span class="u-big" data-draw="t_comm" data-source="kpis" data-field="committed" data-row="0">—</span><span class="u-note"><span data-draw="t_paid" data-source="kpis" data-field="paid_pct" data-row="0">—</span> paid</span><span class="u-more">POs and payments →</span></button>
     <button class="u-card u-tile" id="tile-eta" data-panel="p-eta" aria-expanded="false" aria-controls="p-eta"><span class="u-lab">Next arrival at Mxus</span><span class="u-big" data-draw="t_eta" data-source="kpis" data-field="next_eta" data-row="0">—</span><span class="u-note" data-draw="t_etai" data-source="kpis" data-field="next_eta_item" data-row="0">—</span><span class="u-more">All arrivals →</span></button>
-    <button class="u-card u-tile" id="tile-bom" data-panel="p-bom" aria-expanded="false" aria-controls="p-bom"><span class="u-lab">BOM &amp; drawings</span><span class="u-big" data-draw="t_bom" data-source="bom_stats" data-field="subassemblies" data-row="0">—</span><span class="u-note">sub-assemblies · <span data-draw="t_bomdw" data-source="bom_stats" data-field="drawings" data-row="0">—</span> with drawings</span><span class="u-more">Open BOM →</span></button>
+    <button class="u-card u-tile" id="tile-bom" data-tab="tab-bom"><span class="u-lab">BOM &amp; drawings</span><span class="u-big" data-draw="t_bom" data-source="bom_stats" data-field="subassemblies" data-row="0">—</span><span class="u-note">sub-assemblies · <span data-draw="t_bomdw" data-source="bom_stats" data-field="drawings" data-row="0">—</span> with drawings</span><span class="u-more">Open BOM →</span></button>
   </section>
   <p class="u-hint" id="hint">Tap a tile for the details.</p>
   <div class="u-scrim" hidden></div>
@@ -63,8 +69,8 @@
     <p class="u-sub" data-draw="shortcount">—</p>
   </section>
 
-  <section class="u-sec u-panel" role="dialog" aria-modal="true" id="p-held" hidden>
-    <div class="u-panelhead"><div><h2>Inventory at Mxus and at suppliers</h2><p class="u-desc">Everything we own, by where it sits: the Mxus factory in China, or a supplier storing it for us (e.g. extrusions at Suzhou Hengxinyu). On order = bought but not delivered yet. Short = need for the plan minus all of these.</p></div><button class="u-close" data-close aria-label="Close">✕</button></div>
+  <section class="u-sec u-card u-view" role="tabpanel" id="p-held" hidden>
+    <div class="u-panelhead"><div><h2>Inventory at Mxus and at suppliers</h2><p class="u-desc">Everything we own, by where it sits: the Mxus factory in China, or a supplier storing it for us (e.g. extrusions at Suzhou Hengxinyu). On order = bought but not delivered yet. Short = need for the plan minus all of these.</p></div></div>
     <div class="u-legend" data-draw="invsum" data-source="inventory"></div>
     <div class="u-ctrls">
       <select class="dash-select" aria-label="Location" data-draw="invloc" data-source="inventory"></select>
@@ -92,8 +98,8 @@
       <tbody data-draw="etatable"></tbody></table></div>
   </section>
 
-  <section class="u-sec u-panel" role="dialog" aria-modal="true" id="p-bom" hidden>
-    <div class="u-panelhead"><div><h2>BOM, sub-assemblies and drawings</h2><p class="u-desc">Straight from the Odoo bills of materials. Click a row marked ▸ to open it. Drawing numbers are the latest revision and open the file on WorkDrive. For plan = per vehicle × planned vehicles of that type.</p></div><button class="u-close" data-close aria-label="Close">✕</button></div>
+  <section class="u-sec u-card u-view" role="tabpanel" id="p-bom" hidden>
+    <div class="u-panelhead"><div><h2>BOM, sub-assemblies and drawings</h2><p class="u-desc">Straight from the Odoo bills of materials. Click a row marked ▸ to open it. Drawing numbers are the latest revision and open the file on WorkDrive. For plan = per vehicle × planned vehicles of that type.</p></div></div>
     <div class="u-ctrls">
       <select class="dash-select" aria-label="Vehicle" id="bomveh"><option value="UPT-ATV">ATV</option><option value="UPT-GC">Golf Cart</option><option value="UPT-MD">Mobile Display</option><option value="UPT-QC">Quadricycle</option><option value="UPT-DT">Dump Transporter</option><option value="">All vehicles</option></select>
       <input class="u-search" id="bomq" type="search" placeholder="Search part, SKU, drawing or vendor" aria-label="Search the BOM">

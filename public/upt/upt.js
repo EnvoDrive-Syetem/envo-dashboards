@@ -89,14 +89,26 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
     if (tile && id) lastTile = tile;
   }
   tiles().forEach(t => t.addEventListener('click', () => open(t)));
+  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held']};
+  function showTab(id, push) {
+    if (!VIEWS[id]) id = 'tab-overview';
+    if (document.querySelector('.u-panel:not([hidden])')) open(null);
+    Object.keys(VIEWS).forEach(k => VIEWS[k].forEach(x => { const el = document.getElementById(x); if (el) el.hidden = k !== id; }));
+    document.querySelectorAll('.u-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === id ? 'true' : 'false'));
+    if (push) { history.replaceState(null, '', id === 'tab-overview' ? location.pathname + location.search : '#' + id.slice(4)); window.scrollTo({top: 0}); }
+  }
+  U.showTab = showTab;
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab, true)));
+  window.addEventListener('hashchange', () => showTab('tab-' + (location.hash.slice(1) || 'overview'), false));
+  showTab('tab-' + (location.hash.slice(1) || 'overview'), false);
   U.state.bomveh = 'UPT-ATV'; U.state.bomq = ''; U.state.bomOpen = new Set(); U.state.bomAll = false;
   const redrawBom = () => { dash.draw('bomtree'); dash.draw('bomcount'); };
   U.openBom = (sku) => {
     U.state.bomq = sku; U.state.bomveh = '';
     document.querySelectorAll('#bomq').forEach(i => { i.value = sku; });
     document.querySelectorAll('#bomveh').forEach(s => { s.value = ''; });
-    const t = document.querySelector('.u-tile[data-panel="p-bom"]');
-    if (t && t.getAttribute('aria-expanded') !== 'true') { if (document.querySelector('.u-panel:not([hidden])')) open(null); open(t); } else redrawBom();
+    if (document.querySelector('.u-panel:not([hidden])')) open(null);
+    showTab('tab-bom', true);
     redrawBom();
   };
   document.querySelectorAll('#bomveh').forEach(s => { s.value = U.state.bomveh; s.addEventListener('change', () => { U.state.bomveh = s.value; U.state.bomOpen = new Set(); U.state.bomAll = false; redrawBom(); }); });
