@@ -26,6 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="brand">ENVO <span>dashboards</span></div>
         <nav aria-label="Dashboards">
           {PAGES.map((p) => <Link key={p.href} href={p.href} aria-current={(path === p.href || path === p.href + "/") ? "page" : undefined}>{p.label}</Link>)}
+          <a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/upt/`}>UPT</a>
         </nav>
         <div className="who">
           <button type="button" className="ghost" onClick={() => setN((x) => x + 1)} title="Load the latest published numbers">Refresh</button>
