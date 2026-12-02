@@ -64,18 +64,19 @@ function combos(id: string): Record<string, string>[] {
 const EP_IDS = ["ep_people", "ep_week", "ep_board", "ep_options"];
 const DERIVED = !FIXTURES && !QUICK;
 let ep: { base: Record<string, unknown>[]; weeks: Record<string, unknown>[] } | null = null;
-let limitHit = false, limitStrikes = 0;
+let limitHit = false, limitSince = 0;
 
 // Ask Zoho, retrying when it is busy, slow or briefly over its per-minute call limit.
 async function ask(id: string, sql: string) {
   for (let attempt = 1; ; attempt++) {
-    try { return (await query(sql)).rows; }
+    try { const rows = (await query(sql)).rows; limitSince = 0; return rows; }
     catch (e) {
       const msg = (e as Error).message;
       const limit = /API call limit/.test(msg);
-      // A per-minute limit clears after a minute; if it keeps happening it is the daily cap.
-      if (limit && ++limitStrikes >= 5) limitHit = true;
-      if (attempt >= 3 || limitHit || Date.now() - STARTED > BUDGET_MS) throw e;
+      // A per-minute limit clears after a minute. The 3 lanes share one clock: only when Zoho
+      // keeps refusing for 5 minutes with no call getting through is it the daily cap.
+      if (limit) { limitSince ||= Date.now(); if (Date.now() - limitSince > 5 * 60_000) limitHit = true; }
+      if (attempt >= (limit ? 5 : 3) || limitHit || Date.now() - STARTED > BUDGET_MS) throw e;
       console.log(`retry ${attempt} ${id}: ${msg.slice(0, 80)}`);
       await new Promise((r) => setTimeout(r, limit ? 65_000 : 20_000 * attempt));
     }
