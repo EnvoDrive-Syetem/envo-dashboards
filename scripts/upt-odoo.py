@@ -180,6 +180,13 @@ files = {'subassemblies': (sa, 'Odoo stock.quant by location, open purchase orde
          'bom_items': (raw['items'], 'Odoo product templates, documents (drawing links) and vendor lead times'),
          'bom_lines': (raw['bl'], 'Odoo BOM lines, qty per one parent'),
          'snapshot': (snap, 'Summary of this refresh')}
+# Drawings not final yet: hidden on the dashboard (Shayan, 1 Dec 2026). Remove a prefix once that drawing is released.
+HIDE_DRAWINGS = ('EN-DW-UPT-05', 'EN-DW-UPT-06')  # Small headset, Big headset
+for rows, _ in files.values():
+    for r in rows:
+        if str(r.get('drawing') or '').startswith(HIDE_DRAWINGS):
+            r['drawing'] = ''
+            if 'drawing_url' in r: r['drawing_url'] = ''
 for n, (rows, note) in files.items():
     json.dump({'rows': rows, 'meta': meta(note), 'fetchedAt': AT}, open(f'{out}/{n}.json', 'w'))
 print({n: len(r) for n, (r, _) in files.items()}, 'planned', snap[0]['planned_total'])
