@@ -110,7 +110,7 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab, true)));
   window.addEventListener('hashchange', () => showTab('tab-' + (location.hash.slice(1) || 'overview'), false));
   showTab('tab-' + (location.hash.slice(1) || 'overview'), false);
-  U.state.bomveh = 'UPT-ATV'; U.state.bomq = ''; U.state.bomOpen = new Set(); U.state.bomAll = false;
+  U.state.bomveh = 'UPT-ATV'; U.state.bomq = ''; U.state.bomvend = ''; U.state.bomOpen = new Set(); U.state.bomAll = false;
   const redrawBom = () => { dash.draw('bomtree'); dash.draw('bomcount'); };
   U.openBom = (sku) => {
     U.state.bomq = sku; U.state.bomveh = '';
@@ -121,6 +121,7 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
     redrawBom();
   };
   document.querySelectorAll('#bomveh').forEach(s => { s.value = U.state.bomveh; s.addEventListener('change', () => { U.state.bomveh = s.value; U.state.bomOpen = new Set(); U.state.bomAll = false; redrawBom(); }); });
+  document.querySelectorAll('#bomvend').forEach(s => s.addEventListener('change', () => { U.state.bomvend = s.value; redrawBom(); }));
   let qt = null;
   document.querySelectorAll('#bomq').forEach(i => i.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { U.state.bomq = i.value.trim(); redrawBom(); }, 200); }));
   document.querySelectorAll('#bomexp').forEach(b => b.addEventListener('click', () => { U.state.bomAll = true; U.state.bomOpen = new Set(); redrawBom(); }));
@@ -332,24 +333,32 @@ dash.calc('bom_stats', {
     const c6 = tr.insertCell(); c6.className = 'n'; c6.textContent = it.lead_days == null ? '' : it.lead_days;
     const c7 = tr.insertCell(); c7.className = 'n'; c7.textContent = it.unit_cost ? U.money(it.unit_cost) : '';
   }
-  let shown = 0;
+  let shown = 0, vendCost = 0;
   dash.draw('bomtree', tb => {
-    const m = model(); shown = 0;
+    const m = model(); shown = 0; vendCost = 0;
+    document.querySelectorAll('#bomvend').forEach(sel => {
+      if (!m || sel.dataset.filled) return;
+      const vs = Array.from(new Set(Array.from(m.I.values()).filter(i => i.kind === 'Part').map(i => i.vendor || '(no vendor)'))).sort((a, b) => a.localeCompare(b));
+      vs.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+      sel.dataset.filled = '1'; sel.value = U.state.bomvend || '';
+    });
     if (!m) { tb.replaceChildren(); if (['bom_items','bom_lines'].some(n => dash.data(n).status === 'error')) { const td = tb.insertRow().insertCell(); td.colSpan = 8; td.className = 'u-err'; td.textContent = 'BOM data failed to load.'; } return; }
     const st = U.state; st.bomClosed = st.bomClosed || new Set();
     const roots = st.bomveh ? m.vehicles.filter(v => v.sku === st.bomveh) : m.vehicles;
     const out = [];
-    const q = (st.bomq || '').toLowerCase();
-    if (q) {
+    const q = (st.bomq || '').toLowerCase(); const vend = st.bomvend || '';
+    if (q || vend) {
       const hits = new Map();
       const walk = (veh, sku, mult, path) => (m.kids.get(sku) || []).forEach(l => {
         const it = m.I.get(l.child); if (!it) return; const qty = mult * l.qty;
         const hay = [it.name, it.sku, it.drawing, it.vendor].join(' ').toLowerCase();
-        if (hay.includes(q)) { const k = veh.sku + '|' + it.sku; const h = hits.get(k) || {it, veh, per: 0, path: path.join(' › ')}; h.per += qty; hits.set(k, h); }
+        const isLeaf = !(m.kids.get(it.sku) || []).length;
+        const vOk = !vend || (isLeaf && (it.vendor || '(no vendor)') === vend);
+        if (vOk && (!q || hay.includes(q))) { const k = veh.sku + '|' + it.sku; const h = hits.get(k) || {it, veh, per: 0, path: path.join(' › ')}; h.per += qty; hits.set(k, h); }
         walk(veh, it.sku, qty, path.concat(it.name));
       });
       roots.forEach(v => walk(v, v.sku, 1, [vehName(v.name)]));
-      Array.from(hits.values()).forEach(h => { const tr = document.createElement('tr'); tr.dataset.key = h.it.sku; cellsFor(tr, h.it, h.per, h.per * (m.planned.get(vehName(h.veh.name)) || 0), 0, false, false, h.path); out.push(tr); });
+      Array.from(hits.values()).forEach(h => { vendCost += h.per * (+h.it.unit_cost || 0); const tr = document.createElement('tr'); tr.dataset.key = h.it.sku; cellsFor(tr, h.it, h.per, h.per * (m.planned.get(vehName(h.veh.name)) || 0), 0, false, false, h.path); out.push(tr); });
     } else {
       const isOpen = (path, depth) => st.bomAll ? !st.bomClosed.has(path) : (st.bomOpen.has(path) || (depth === 0 && roots.length === 1 && !st.bomClosed.has(path)));
       const add = (veh, it, per, depth, path) => {
@@ -371,6 +380,7 @@ dash.calc('bom_stats', {
   });
   dash.draw('bomcount', el => {
     const m = model(); if (!m) { el.textContent = '—'; return; }
+    if (U.state.bomvend) { const vn = U.state.bomveh ? vehName((m.I.get(U.state.bomveh) || {}).name) : 'all vehicles combined'; el.textContent = `${shown} ${U.state.bomvend} part${shown === 1 ? '' : 's'}${U.state.bomq ? ' matching “' + U.state.bomq + '”' : ''} · BOM cost ${U.money(vendCost)} per ${U.state.bomveh ? vn : 'vehicle (sum of ' + vn + ')'}`; return; }
     el.textContent = U.state.bomq ? `${shown} match${shown === 1 ? '' : 'es'} for “${U.state.bomq}”${U.state.bomveh ? '' : ' across all vehicles'}` : `${shown} rows shown`;
   });
 })();
