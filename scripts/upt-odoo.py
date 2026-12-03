@@ -2,7 +2,7 @@
 Runs in the "Update dashboards" GitHub workflow. Read-only on Odoo.
 Needs secrets ODOO_LOGIN (user email) and ODOO_API_KEY (Odoo: Preferences > Account Security > New API Key).
 If they are missing, it prints a note and exits without failing the site build."""
-import json, os, sys, collections, datetime, xmlrpc.client
+import json, os, sys, re, base64, collections, datetime, xmlrpc.client
 
 URL = os.environ.get('ODOO_URL', 'https://envo-drive-system-inc1.odoo.com')
 DB = os.environ.get('ODOO_DB', 'envo-drive-system-inc1')
@@ -51,6 +51,14 @@ try:
         L.setdefault(s['product_tmpl_id'][0], s['delay'])
     items = [dict(sku=sku(t), name=t['name'], kind=KIND.get(t['categ_id'][1], ''), vendor=t['x_vendor'] or '', drawing=t['x_drawing_latest'] or t['x_drawing'] or '',
                   drawing_url=D.get(t['id'], ''), lead_days=L.get(t['id']), unit_cost=round(t['standard_price'] or 0, 2), bom_codes=t['x_bom_ref'] or '') for t in tm]
+    IMG = {}   # product photos (128 px) -> public/data/upt/img/<sku>.jpg|png
+    for t in kw('product.template', 'search_read', [[['id', 'in', tids], ['image_128', '!=', False]]], {'fields': ['image_128']}):
+        IMG[t['id']] = t['image_128']
+    imgs = {}
+    for it, t in zip(items, tm):
+        if t['id'] in IMG:
+            it['image'] = 'img/' + re.sub(r'[^A-Za-z0-9._-]', '_', it['sku']) + ('.png' if IMG[t['id']].startswith('iVBOR') else '.jpg')
+            imgs[it['image']] = IMG[t['id']]
     boms = kw('mrp.bom', 'search_read', [[['product_tmpl_id', 'in', tids]]], {'fields': ['product_tmpl_id', 'product_qty']})
     B = {b['id']: b for b in boms}
     lines = kw('mrp.bom.line', 'search_read', [[['bom_id', 'in', list(B)]]], {'fields': ['bom_id', 'product_id', 'product_qty', 'sequence']})
@@ -69,10 +77,13 @@ try:
     pol = [dict(po=l['order_id'][1], sku=sku(PV[l['product_id'][0]]), qty=l['product_qty'], received=l['qty_received'], date=d10(l['date_planned'])) for l in pl]
     mo = kw('mrp.production', 'search_read', [[['product_id', 'in', pids], ['state', '!=', 'cancel']]], {'fields': ['name', 'product_id', 'product_qty', 'qty_produced', 'state', 'date_start']})
     mos = [dict(mo=m['name'], sku=sku(PV[m['product_id'][0]]), qty=m['product_qty'], produced=m['qty_produced'], state=m['state'], start=d10(m['date_start'])) for m in mo]
-    raw = dict(at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'), items=items, bl=bl, stock=stock, pol=pol, pos=pos, mos=mos)
+    raw = dict(imgs=imgs, at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'), items=items, bl=bl, stock=stock, pol=pol, pos=pos, mos=mos)
 except Exception as e:
     keep_previous(f'Odoo read failed: {e}')
 os.makedirs(out, exist_ok=True)
+os.makedirs(f'{out}/img', exist_ok=True)
+for path, b64 in raw['imgs'].items():
+    open(f'{out}/{path}', 'wb').write(base64.b64decode(b64))
 
 # ---- build the dashboard data sets (same rules as the Claude dashboard) ----
 AT = raw['at']; FALLBACK_NEED_BY = '2027-01-29'   # "Prepared" date on the First-50 work order
