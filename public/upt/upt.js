@@ -47,7 +47,7 @@ window.U = (function(){
     hide(){ t.hidden=true; } }; }
   function msg(el,text,cls){ const p=document.createElement('p'); p.className=cls||'u-sub'; p.textContent=text; el.replaceChildren(p); }
   function rows(tb, list, cells, key){ tb.replaceChildren(...list.map(r => { const tr=document.createElement('tr'); if(key) tr.dataset.key=r[key];
-    cells(r).forEach(c => { const td=tr.insertCell(); if (c && c.pill) { const s=document.createElement('span'); s.className='u-pill u-st-'+String(c.pill).replace(/ /g,'-'); s.textContent=c.pill; td.appendChild(s); } else if (c && c.sku) { const b=document.createElement('button'); b.className='u-link'; b.textContent=c.sku; b.title='Show where this part is used in the BOM'; b.addEventListener('click', () => U.openBom(c.sku)); td.appendChild(b); } else if (c && c.n !== undefined) { td.textContent=c.n; td.className='n'; } else { td.textContent = c==null ? '' : c; if (/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(td.textContent)) td.className = 'u-date'; } });
+    cells(r).forEach(c => { const td=tr.insertCell(); if (c && c.img !== undefined) { const src = U.imgSrc(c.img); if (src) { const im = document.createElement('img'); im.className = 'u-thumb'; im.loading = 'lazy'; im.alt = ''; im.src = src; im.onerror = () => im.remove(); td.appendChild(im); } td.appendChild(document.createTextNode(c.text)); td.className = 'u-imgcell'; } else if (c && c.pill) { const s=document.createElement('span'); s.className='u-pill u-st-'+String(c.pill).replace(/ /g,'-'); s.textContent=c.pill; td.appendChild(s); } else if (c && c.sku) { const b=document.createElement('button'); b.className='u-link'; b.textContent=c.sku; b.title='Show where this part is used in the BOM'; b.addEventListener('click', () => U.openBom(c.sku)); td.appendChild(b); } else if (c && c.n !== undefined) { td.textContent=c.n; td.className='n'; } else { td.textContent = c==null ? '' : c; if (/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(td.textContent)) td.className = 'u-date'; } });
     return tr; })); }
   function hbar(el, rows, opt){ 
     const W = el.clientWidth || 600, bh = opt.bh || 18, gap = 6;
@@ -71,6 +71,14 @@ window.U = (function(){
   }
   return {money, num, short$, fd, pdate, stageColor, tip, msg, rows, hbar, state:{status:'short', vendor:'', vehicle:''}};
 })();
+U.imgSrc = sku => {
+  // Claude version: 'images' data set holds data URIs. GitHub version: bom_items rows carry an image path under ../data/upt/.
+  const im = dash.data('images');
+  if (im && im.status === 'ok' && im.data) { if (U._imgData !== im.data) { U._imgData = im.data; U._imgMap = new Map(im.data.map(r => [r.sku, r.src])); } return U._imgMap.get(sku) || ''; }
+  const bi = dash.data('bom_items');
+  if (bi && bi.status === 'ok' && bi.data) { if (U._biData !== bi.data) { U._biData = bi.data; U._biMap = new Map(bi.data.filter(r => r.image).map(r => [r.sku, '../data/upt/' + r.image])); } return U._biMap.get(sku) || ''; }
+  return '';
+};
 document.querySelectorAll('#where-legend i[data-stage]').forEach(i => { i.style.background = U.stageColor(+i.dataset.stage); });
 document.querySelectorAll('i[data-spend]').forEach(i => { i.style.background = +i.dataset.spend===0 ? 'var(--cds-chart-muted)' : dash.colors[0]; });
 document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i.dataset.plan===0 ? 'var(--cds-chart-muted)' : dash.colors[0]; });
@@ -306,6 +314,7 @@ dash.calc('bom_stats', {
   function cellsFor(tr, it, perVeh, forPlan, depth, hasKids, open, pathText){
     const td0 = tr.insertCell(); td0.style.paddingLeft = (8 + depth * 18) + 'px';
     const tw = document.createElement('span'); tw.className = 'u-tw'; tw.textContent = hasKids ? (open ? '▾' : '▸') : ''; td0.appendChild(tw);
+    const src = U.imgSrc(it.sku); if (src) { const im = document.createElement('img'); im.className = 'u-thumb'; im.loading = 'lazy'; im.alt = ''; im.src = src; im.onerror = () => im.remove(); td0.appendChild(im); }
     td0.appendChild(document.createTextNode(it.name));
     if (it.kind && it.kind !== 'Part') { const k = document.createElement('span'); k.className = 'u-k'; k.textContent = it.kind; td0.appendChild(k); }
     if (pathText) { const p = document.createElement('span'); p.className = 'u-path'; p.textContent = pathText; td0.appendChild(p); }
@@ -418,7 +427,7 @@ dash.calc('inv_stats', {
   dash.draw('invtable', tb => {
     const rows = rowsNow();
     if (!rows) { tb.replaceChildren(); return; }
-    U.rows(tb, rows, r => [r.item, {sku: r.sku}, r.kind, r.drawing, r.vendor, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, r.held_at, {n: U.num(r.on_order)}, {n: U.num(r.need)}, {n: U.num(r.short)}], 'sku');
+    U.rows(tb, rows, r => [{img: r.sku, text: r.item}, {sku: r.sku}, r.kind, r.drawing, r.vendor, {n: U.num(r.at_mxus)}, {n: U.num(r.at_supplier)}, r.held_at, {n: U.num(r.on_order)}, {n: U.num(r.need)}, {n: U.num(r.short)}], 'sku');
   });
   dash.draw('invcount', el => { const r = rowsNow(); el.textContent = r ? `${r.length} item${r.length === 1 ? '' : 's'} shown · click a SKU to see where it is used in the BOM` : '—'; });
 })();

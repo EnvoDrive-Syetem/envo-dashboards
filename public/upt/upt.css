@@ -154,3 +154,6 @@ details.u-defs li { margin: 4px 0; }
 .u-more-btn { margin-top: 6px; }
 .u-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--fg-muted); margin: 0 0 10px; }
 .u-filter b { color: var(--fg); }
+.u-thumb { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; border: 1px solid var(--line); vertical-align: middle; margin-right: 8px; transition: transform .12s ease; position: relative; z-index: 1; }
+.u-thumb:hover { transform: scale(4.5); z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.u-imgcell { white-space: nowrap; }
