@@ -8,7 +8,7 @@ URL = os.environ.get('ODOO_URL', 'https://envo-drive-system-inc1.odoo.com')
 DB = os.environ.get('ODOO_DB', 'envo-drive-system-inc1')
 LOGIN, KEY = os.environ.get('ODOO_LOGIN'), os.environ.get('ODOO_API_KEY')
 out = sys.argv[1] if len(sys.argv) > 1 else 'public/data/upt'
-FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot']
+FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot', 'vendor_prod']
 
 def keep_previous(reason):
     # Odoo could not be read: republish the last published files so the page keeps working.
@@ -75,8 +75,9 @@ try:
                 paid=sum((-1 if INV[i]['move_type'] == 'in_refund' else 1) * (INV[i]['amount_total'] - INV[i]['amount_residual']) for i in p['invoice_ids'] if i in INV and INV[i]['state'] == 'posted')) for p in po]
     pl = kw('purchase.order.line', 'search_read', [[['order_id.state', 'in', ['purchase', 'done']], ['product_id', 'in', pids]]], {'fields': ['order_id', 'product_id', 'product_qty', 'qty_received', 'date_planned']})
     pol = [dict(po=l['order_id'][1], sku=sku(PV[l['product_id'][0]]), qty=l['product_qty'], received=l['qty_received'], date=d10(l['date_planned'])) for l in pl]
-    mo = kw('mrp.production', 'search_read', [[['product_id', 'in', pids], ['state', '!=', 'cancel']]], {'fields': ['name', 'product_id', 'product_qty', 'qty_produced', 'state', 'date_start']})
-    mos = [dict(mo=m['name'], sku=sku(PV[m['product_id'][0]]), qty=m['product_qty'], produced=m['qty_produced'], state=m['state'], start=d10(m['date_start'])) for m in mo]
+    mo = kw('mrp.production', 'search_read', [[['product_id', 'in', pids], ['state', '!=', 'cancel']]], {'fields': ['name', 'product_id', 'product_qty', 'qty_produced', 'state', 'date_start', 'date_finished', 'subcontractor_id', 'origin']})
+    mos = [dict(mo=m['name'], sku=sku(PV[m['product_id'][0]]), qty=m['product_qty'], produced=m['qty_produced'], state=m['state'], start=d10(m['date_start']),
+                due=d10(m['date_finished']), vendor=(m['subcontractor_id'] or [0, ''])[1], receipt=m['origin'] or '') for m in mo]
     raw = dict(imgs=imgs, at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'), items=items, bl=bl, stock=stock, pol=pol, pos=pos, mos=mos)
 except Exception as e:
     keep_previous(f'Odoo read failed: {e}')
@@ -112,6 +113,7 @@ for l in raw['pol']:
         if l['date'] and (l['sku'] not in eta or l['date'] < eta[l['sku']]): eta[l['sku']] = l['date']
 mo_open = collections.defaultdict(float); produced = collections.defaultdict(float); planned = collections.defaultdict(float); starts = []
 for m in raw['mos']:
+    if m.get('vendor'): continue   # subcontracted at a vendor: same supply as its PO line (already in on_order)
     if I.get(m['sku'], {}).get('kind') == 'Vehicle':
         planned[m['sku']] += m['qty']; produced[m['sku']] += m['produced']
         if m['state'] not in ('done',) and m['start']: starts.append(m['start'])
@@ -182,6 +184,14 @@ def status(p):
     return 'Deposit paid' if p['paid'] > 0 else 'Confirmed'
 pos = [dict(po=p['po'], vendor=p['vendor'], pi_ref=p['pi_ref'], order_date=p['order_date'], expected=p['expected'], amount=r1(p['amount']), paid=r1(p['paid']), status=status(p)) for p in raw['pos']]
 snap = [dict(refreshed_at=AT, planned_total=r1(sum(planned.values())), built_total=r1(sum(produced.values())), mo_count=len(raw['mos']), po_count=len(pos), need_by=need_by, stock_lines=len(raw['stock']))]
+# vendor production: subcontracting MOs (one per PO line) -> progress per part, grouped by the Starway assembly it belongs to
+MO_STATE = {'draft': 'Draft', 'confirmed': 'Planned', 'progress': 'In production', 'to_close': 'Ready to ship', 'done': 'Received at Mxus'}
+def asm_of(sk):
+    ps = sorted(p for p in parents[sk] if I.get(p, {}).get('kind') == 'Sub-assembly')
+    return re.sub(r'\s*\(.*\)$', '', I[ps[0]]['name']) if ps else ''
+vprod = [dict(mo=m['mo'], vendor=m['vendor'], sku=m['sku'], part=I.get(m['sku'], {}).get('name', m['sku']), assembly=asm_of(m['sku']),
+              qty=r1(m['qty']), produced=r1(m['produced']), status=MO_STATE.get(m['state'], m['state']), start=m['start'], due=m['due'], receipt=m.get('receipt', ''))
+         for m in raw['mos'] if m.get('vendor')]
 meta = lambda note: [{'label': 'Source', 'value': note}, {'label': 'Read from Odoo at', 'value': AT}]
 files = {'subassemblies': (sa, 'Odoo stock.quant by location, open purchase order lines, manufacturing orders, BOMs'),
          'vehicle_bom': (vbr, 'Odoo vehicle BOMs exploded through sections'),
@@ -190,7 +200,8 @@ files = {'subassemblies': (sa, 'Odoo stock.quant by location, open purchase orde
          'pos': (pos, 'Odoo purchase orders and their posted vendor bills (paid = billed − residual)'),
          'bom_items': (raw['items'], 'Odoo product templates, documents (drawing links) and vendor lead times'),
          'bom_lines': (raw['bl'], 'Odoo BOM lines, qty per one parent'),
-         'snapshot': (snap, 'Summary of this refresh')}
+         'snapshot': (snap, 'Summary of this refresh'),
+         'vendor_prod': (vprod, 'Odoo subcontracting manufacturing orders (vendor production per part, from confirmed POs)')}
 # Drawings not final yet: hidden on the dashboard (Shayan, 1 Dec 2026). Remove a prefix once that drawing is released.
 HIDE_DRAWINGS = ('EN-DW-UPT-05', 'EN-DW-UPT-06')  # Small headset, Big headset
 for rows, _ in files.values():
