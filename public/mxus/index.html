@@ -29,6 +29,7 @@
     <button role="tab" data-tab="tab-overview" aria-selected="true">Overview</button>
     <button role="tab" data-tab="tab-bom" aria-selected="false">BOM &amp; drawings</button>
     <button role="tab" data-tab="tab-inventory" aria-selected="false">Inventory</button>
+    <button role="tab" data-tab="tab-vprod" aria-selected="false">Vendor production</button>
   </nav>
 
   <section class="u-tiles" id="kpis">
@@ -38,6 +39,7 @@
     <button class="u-card u-tile" id="tile-held" data-tab="tab-inventory"><span class="u-lab">Inventory at Mxus &amp; suppliers</span><span class="u-big" data-draw="t_inv" data-source="inv_stats" data-field="items_in_stock" data-row="0">—</span><span class="u-note">items in stock · <span data-draw="t_invsup" data-source="inv_stats" data-field="held_items" data-row="0">—</span> of them held at suppliers</span><span class="u-more">Open inventory →</span></button>
     <button class="u-card u-tile" id="tile-po" data-panel="p-po" aria-expanded="false" aria-controls="p-po"><span class="u-lab">PO value committed</span><span class="u-big" data-draw="t_comm" data-source="kpis" data-field="committed" data-row="0">—</span><span class="u-note"><span data-draw="t_paid" data-source="kpis" data-field="paid_pct" data-row="0">—</span> paid</span><span class="u-more">POs and payments →</span></button>
     <button class="u-card u-tile" id="tile-eta" data-panel="p-eta" aria-expanded="false" aria-controls="p-eta"><span class="u-lab">Next arrival at Mxus</span><span class="u-big" data-draw="t_eta" data-source="kpis" data-field="next_eta" data-row="0">—</span><span class="u-note" data-draw="t_etai" data-source="kpis" data-field="next_eta_item" data-row="0">—</span><span class="u-more">All arrivals →</span></button>
+    <button class="u-card u-tile" id="tile-vprod" data-tab="tab-vprod"><span class="u-lab">Vendor production</span><span class="u-big" data-draw="t_vprod" data-source="vendor_prod">—</span><span class="u-note" data-draw="t_vprodn" data-source="vendor_prod">—</span><span class="u-more">Open production →</span></button>
     <button class="u-card u-tile" id="tile-bom" data-tab="tab-bom"><span class="u-lab">BOM &amp; drawings</span><span class="u-big" data-draw="t_bom" data-source="bom_stats" data-field="subassemblies" data-row="0">—</span><span class="u-note">sub-assemblies · <span data-draw="t_bomdw" data-source="bom_stats" data-field="drawings" data-row="0">—</span> with drawings</span><span class="u-more">Open BOM →</span></button>
   </section>
   <p class="u-hint" id="hint">Tap a tile for the details.</p>
@@ -102,6 +104,23 @@
     <div class="u-tbl-wrap"><table class="u-tbl" data-source="arrivals" data-row-key="sku">
       <thead><tr><th data-field="next_eta">Expected</th><th data-field="item">Sub-assembly</th><th class="n" data-field="coming">Qty coming</th><th data-field="from">From</th></tr></thead>
       <tbody data-draw="etatable"></tbody></table></div>
+  </section>
+
+  <section class="u-sec u-card u-view" role="tabpanel" id="p-vprod" hidden>
+    <div class="u-panelhead"><div><h2>Production at vendors</h2><p class="u-desc">One manufacturing order per part on each confirmed vendor PO (Odoo subcontracting). Status moves Planned → In production → Ready to ship → Received at Mxus. Due = expected arrival at Mxus.</p></div></div>
+    <h3 class="u-sub2">By assembly</h3>
+    <div class="u-tbl-wrap"><table class="u-tbl" data-source="vprod_sum" data-row-key="key">
+      <thead><tr><th data-field="assembly">Assembly</th><th data-field="vendor">Vendor</th><th class="n" data-field="orders">Parts (MOs)</th><th class="n" data-field="qty">Qty ordered</th><th class="n" data-field="produced">Produced</th><th class="n" data-field="pct">Progress</th><th data-field="status">Status</th><th data-field="due">Due at Mxus</th></tr></thead>
+      <tbody data-draw="vprodsum"></tbody></table></div>
+    <div class="u-ctrls">
+      <select class="dash-select" aria-label="Vendor" id="vpven"><option value="">All vendors</option></select>
+      <select class="dash-select" aria-label="Assembly" id="vpasm"><option value="">All assemblies</option></select>
+      <input class="u-search" id="vpq" type="search" placeholder="Search part, SKU or MO" aria-label="Search vendor production">
+    </div>
+    <div class="u-tbl-wrap" style="max-height:560px"><table class="u-tbl" data-source="vendor_prod" data-row-key="mo">
+      <thead><tr><th data-field="part">Part</th><th data-field="sku">SKU</th><th data-field="assembly">Assembly</th><th data-field="vendor">Vendor</th><th data-field="mo">Manufacturing order</th><th class="n" data-field="qty">Qty</th><th class="n" data-field="produced">Produced</th><th data-field="status">Status</th><th data-field="start">Start</th><th data-field="due">Due at Mxus</th></tr></thead>
+      <tbody data-draw="vprodtable"></tbody></table></div>
+    <p class="u-sub" data-draw="vprodcount">—</p>
   </section>
 
   <section class="u-sec u-card u-view" role="tabpanel" id="p-bom" hidden>
