@@ -2,7 +2,7 @@
 // Small stand-in for the Claude dashboard runtime: loads the data files the GitHub job writes and redraws on change.
 window.dash = (function () {
   const BASE = '../data/upt/';
-  const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot'];
+  const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot', 'vendor_prod'];
   const store = {}, calcs = {}, draws = {}; let cache = {};
   let pending = null;
   const schedule = () => { if (pending) return; pending = requestAnimationFrame(() => { pending = null; runAll(); }); };
@@ -98,7 +98,7 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
     if (tile && id) lastTile = tile;
   }
   tiles().forEach(t => t.addEventListener('click', () => open(t)));
-  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held']};
+  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod']};
   function showTab(id, push) {
     if (!VIEWS[id]) id = 'tab-overview';
     if (document.querySelector('.u-panel:not([hidden])')) open(null);
@@ -256,6 +256,31 @@ dash.draw('vensel', sel => {
 table('heldtable', 'supplier_stock', 'id', r => [r.location, r.item, r.kind, {n: U.num(r.qty)}]);
 table('potable', 'pos', 'po', r => [r.po, r.vendor, r.pi_ref, {pill: r.status}, {n: U.money(n0(r.amount))}, {n: U.money(n0(r.paid))}, U.fd(r.expected)]);
 table('etatable', 'arrivals', 'sku', r => [U.fd(r.next_eta), r.item, {n: U.num(r.coming)}, r.from]);
+// ---- vendor production (subcontracting MOs) ----
+const VPORDER = ['Planned', 'In production', 'Ready to ship', 'Received at Mxus'];
+dash.calc('vprod_sum', {title: 'Vendor production by assembly', inputs: ['vendor_prod'], fn: (v) => {
+  const g = new Map();
+  (v || []).forEach(r => { const k = r.vendor + '|' + (r.assembly || 'Other'); const x = g.get(k) || {key: k, vendor: r.vendor, assembly: r.assembly || 'Other', orders: 0, qty: 0, produced: 0, due: '', st: new Set()};
+    x.orders++; x.qty += +r.qty || 0; x.produced += +r.produced || 0; if (r.due && r.due > x.due) x.due = r.due; x.st.add(r.status); g.set(k, x); });
+  return Array.from(g.values()).map(x => { const sts = Array.from(x.st).sort((a, b) => VPORDER.indexOf(a) - VPORDER.indexOf(b));
+    return {key: x.key, vendor: x.vendor, assembly: x.assembly, orders: x.orders, qty: x.qty, produced: x.produced, pct: x.qty ? x.produced / x.qty : 0, status: sts.length === 1 ? sts[0] : sts[0] + ' +', due: x.due}; })
+    .sort((a, b) => a.vendor.localeCompare(b.vendor) || a.assembly.localeCompare(b.assembly));
+}});
+const pct = p => Math.round((p || 0) * 100) + '%';
+table('vprodsum', 'vprod_sum', 'key', r => [r.assembly, r.vendor, {n: r.orders}, {n: U.num(r.qty)}, {n: U.num(r.produced)}, {n: pct(r.pct)}, {pill: r.status}, U.fd(r.due)]);
+U.state.vpven = ''; U.state.vpasm = ''; U.state.vpq = '';
+const vpFilter = r => (!U.state.vpven || r.vendor === U.state.vpven) && (!U.state.vpasm || (r.assembly || 'Other') === U.state.vpasm) && (!U.state.vpq || [r.part, r.sku, r.mo].join(' ').toLowerCase().includes(U.state.vpq));
+table('vprodtable', 'vendor_prod', 'mo', r => [{img: r.sku, text: r.part}, {sku: r.sku}, r.assembly, r.vendor, r.mo, {n: U.num(r.qty)}, {n: U.num(r.produced)}, {pill: r.status}, U.fd(r.start), U.fd(r.due)], vpFilter);
+const vpRedraw = () => { dash.draw('vprodtable'); dash.draw('vprodcount'); };
+dash.draw('vprodcount', el => { vpFill(); const d = dash.data('vendor_prod'); if (d.status !== 'ok') { el.textContent = '—'; return; } const n = d.data.filter(vpFilter).length; el.textContent = d.data.length ? `${n} of ${d.data.length} manufacturing orders shown` : 'No vendor manufacturing orders yet. They appear when a PO for a subcontracted part is confirmed.'; });
+const vpFill = () => { const d = dash.data('vendor_prod'); if (d.status !== 'ok') return;
+  ['vpven', 'vpasm'].forEach(id => document.querySelectorAll('#' + id).forEach(sel => { if (sel.dataset.filled) return; const vals = Array.from(new Set(d.data.map(r => id === 'vpven' ? r.vendor : (r.assembly || 'Other')))).sort();
+    vals.forEach(v => sel.appendChild(new Option(v, v))); sel.dataset.filled = '1'; sel.addEventListener('change', () => { U.state[id] = sel.value; vpRedraw(); }); })); };
+document.querySelectorAll('#vpq').forEach(i => i.addEventListener('input', () => { U.state.vpq = i.value.trim().toLowerCase(); vpRedraw(); }));
+dash.draw('t_vprod', el => { const d = dash.data('vendor_prod'); if (d.status !== 'ok' || !d.data.length) { el.textContent = d.status === 'ok' ? '0' : '—'; return; }
+  const q = d.data.reduce((a, r) => a + (+r.qty || 0), 0), p = d.data.reduce((a, r) => a + (+r.produced || 0), 0); el.textContent = pct(q ? p / q : 0); });
+dash.draw('t_vprodn', el => { const d = dash.data('vendor_prod'); if (d.status !== 'ok') { el.textContent = '—'; return; }
+  const due = d.data.map(r => r.due).filter(Boolean).sort().pop(); el.textContent = d.data.length ? `${d.data.length} orders at ${new Set(d.data.map(r => r.vendor)).size} vendor${new Set(d.data.map(r => r.vendor)).size === 1 ? '' : 's'}${due ? ' · due ' + U.fd(due) : ''}` : 'no vendor orders yet'; });
 
 dash.draw('planchart', el => {
   const d = dash.data('build_plan');
