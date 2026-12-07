@@ -1,12 +1,65 @@
-{"rows":[
-{"id":"uca","part":"UCA","status":"Ordered","basis":"Starway quote 9 Jul 2026","qty_per_atv":4,"cnc_unit":32.53,"cast_unit":16.06,"mould_cost":2538.46,"note":"Low-pressure die casting, A356. CNC = Starway mass-production CNC price."},
-{"id":"lca","part":"LCA","status":"Ordered","basis":"Starway quote 9 Jul 2026","qty_per_atv":4,"cnc_unit":15.34,"cast_unit":16.06,"mould_cost":2782.15,"note":"Cast is dearer than CNC in Starway's own quote: ask Starway why."},
-{"id":"knuckle","part":"Knuckle A + B (2 moulds)","status":"Ordered","basis":"Starway quote 9 Jul 2026","qty_per_atv":4,"cnc_unit":12.25,"cast_unit":14.40,"mould_cost":2326.16,"note":"Investment casting, 42CrMo; 2 × $1,163.08. Cast is dearer than CNC in Starway's own quote."},
-{"id":"bumper_arm","part":"Bumper arm (shell + bracket, one casting)","status":"Recommended","basis":"Estimate","qty_per_atv":4,"cnc_unit":39.21,"cast_unit":21.97,"mould_cost":5200,"note":"Today CNC shell + bracket + tubes + welding. Cast price and 2 moulds (L/R) estimated; needs a Starway quote."},
-{"id":"small_headset","part":"Small headset weldment","status":"Recommended","basis":"Shayan cast price, mould estimated","qty_per_atv":1,"cnc_unit":28.29,"cast_unit":10,"mould_cost":1200,"note":"Today a welded part at the agreed $28.29. Cast ~$10 (Shayan, 7 Dec). Design must be final first."},
-{"id":"big_headset","part":"Big headset weldment","status":"Recommended","basis":"Shayan cast price, mould estimated","qty_per_atv":1,"cnc_unit":21.07,"cast_unit":10,"mould_cost":1200,"note":"Today a welded part at the agreed $21.07. Cast ~$10 (Shayan, 7 Dec). Design must be final first."},
-{"id":"console_caps","part":"Console caps L + R (set)","status":"Not worth it at 200","basis":"Starway quote 9 Jul 2026 vs Odoo","qty_per_atv":1,"cnc_unit":16,"cast_unit":1.72,"mould_cost":5446.15,"note":"Injection-moulded ABS $1.02 + $0.70 vs $8 + $8 from Sichuan Weineng today. Treated as one mould for both."},
-{"id":"lca_mount","part":"LCA mounts A + B","status":"Not worth it at 200","basis":"Starway quote 13 Aug 2026","qty_per_atv":4,"cnc_unit":9.63,"cast_unit":8.57,"mould_cost":2400,"note":"Cast $9.86 vs CNC $11.08 in the quote; ratio applied to today's agreed $9.63."},
-{"id":"uca_mount","part":"UCA mounts A + B","status":"Not worth it at 200","basis":"Starway quote 13 Aug 2026","qty_per_atv":4,"cnc_unit":13.65,"cast_unit":13.01,"mould_cost":2400,"note":"Cast $14.95 vs CNC $15.69 in the quote; ratio applied to today's agreed $13.65."},
-{"id":"handlebar_cap","part":"1-piece handlebar cap","status":"Not worth it at 200","basis":"Starway quote 9 Jul 2026 vs Odoo","qty_per_atv":1,"cnc_unit":3,"cast_unit":0.33,"mould_cost":4338.46,"note":"Injection-moulded ABS $0.33 vs $3 from Sichuan Weineng today."}
-],"meta":[{"label":"Source","value":"Starway moulding quotes 9 Jul and 13 Aug 2026 (UPT Molding Cost Analysis sheet, WorkDrive), Starway agreed prices 4 Dec, Odoo costs, Shayan 7 Dec (headset cast $10). Snapshot 7 Dec 2026."}]}
+{
+"rows": [
+{
+"id": "bumper_arm",
+"part": "Bumper arm (shell + bracket, one casting)",
+"status": "Recommended",
+"basis": "Estimate",
+"qty_per_atv": 4,
+"cnc_unit": 39.21,
+"cast_unit": 21.97,
+"mould_cost": 5200,
+"note": "Today CNC shell + bracket + tubes + welding. Cast price and 2 moulds (L/R) estimated; needs a Starway quote."
+},
+{
+"id": "small_headset",
+"part": "Small headset weldment",
+"status": "Recommended",
+"basis": "Shayan cast price, mould estimated",
+"qty_per_atv": 1,
+"cnc_unit": 28.29,
+"cast_unit": 10,
+"mould_cost": 1200,
+"note": "Today a welded part at the agreed $28.29. Cast ~$10 (Shayan, 7 Dec). Design must be final first."
+},
+{
+"id": "big_headset",
+"part": "Big headset weldment",
+"status": "Recommended",
+"basis": "Shayan cast price, mould estimated",
+"qty_per_atv": 1,
+"cnc_unit": 21.07,
+"cast_unit": 10,
+"mould_cost": 1200,
+"note": "Today a welded part at the agreed $21.07. Cast ~$10 (Shayan, 7 Dec). Design must be final first."
+},
+{
+"id": "lca_mount",
+"part": "LCA mounts A + B",
+"status": "Recommended",
+"basis": "Starway quote 13 Aug 2026",
+"qty_per_atv": 4,
+"cnc_unit": 17.73,
+"cast_unit": 8.57,
+"mould_cost": 2400,
+"note": "CNC $17.73 vs cast $8.57 each (Shayan update, 7 Dec 2026); mould $2,400 for A+B."
+},
+{
+"id": "uca_mount",
+"part": "UCA mounts A + B",
+"status": "Recommended",
+"basis": "Starway quote 13 Aug 2026",
+"qty_per_atv": 4,
+"cnc_unit": 17.73,
+"cast_unit": 8.57,
+"mould_cost": 2400,
+"note": "CNC $17.73 vs cast $8.57 each (Shayan update, 7 Dec 2026); mould $2,400 for A+B."
+}
+],
+"meta": [
+{
+"label": "Source",
+"value": "Shayan's mould analysis update, 7 Dec 2026 (UCA/LCA arms and knuckles are CNC, no moulds). Starway moulding quote 13 Aug 2026, agreed prices 4 Dec, headset cast $10 (Shayan)."
+}
+]
+}

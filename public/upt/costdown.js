@@ -116,6 +116,6 @@
   });
   dash.draw('cd_allnote', el => {
     const a = amCalc(); if (!a) { el.textContent = ''; return; }
-    el.textContent = `Ordered moulds are already in today's price; the new ones cut it by ${m2(a.newOnly.net)} per ATV at ${vfmt(a.V)}. Not worth it within 200: ${a.out.rs.map(r => `${r.part} (${r.be == null ? 'never' : vfmt(r.be)})`).join(', ')}.`;
+    el.textContent = 'UCA, LCA and knuckles are CNC today, so they have no moulds.' + (a.out.rs.length ? ` Not worth it within 200: ${a.out.rs.map(r => `${r.part} (${r.be == null ? 'never' : vfmt(r.be)})`).join(', ')}.` : '');
   });
 })();
