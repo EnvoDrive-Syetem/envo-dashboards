@@ -151,8 +151,7 @@
   </section>
 
   <section class="u-sec u-card u-view" role="tabpanel" id="p-cost" hidden>
-    <div class="u-panelhead"><div><h2>Cost-down: casting, moulds and the ATV goal</h2><p class="u-desc">Snapshot of 7 Dec 2026 (not refreshed hourly like the other tabs). ATV cost per vehicle from the Odoo BOM (Starway at the agreed $2,000 prices), against the goal of $3,500, or $4,000 at worst, with the Starway scope left as it is. Casting figures come from Starway’s moulding quotes (Jul–Aug 2026); rows marked Estimate have no quote yet.</p></div></div>
-    <p class="u-take" id="cd-take">The ATV costs <b data-draw="cd_total" data-source="atv_summary" data-field="total" data-row="0">—</b> today: Starway <span data-draw="cd_sw" data-source="atv_summary" data-field="starway" data-row="0">—</span> and other vendors <span data-draw="cd_ot" data-source="atv_summary" data-field="others" data-row="0">—</span>. With Starway unchanged, the other vendors must come down to <b data-draw="cd_ot35" data-source="atv_summary" data-field="others_max_for_3500" data-row="0">—</b> for $3,500 (a cut of <b data-draw="cd_cut35" data-source="atv_summary" data-field="cut_needed_3500" data-row="0">—</b>) or <b data-draw="cd_ot40" data-source="atv_summary" data-field="others_max_for_4000" data-row="0">—</b> for $4,000 (a cut of <b data-draw="cd_cut40" data-source="atv_summary" data-field="cut_needed_4000" data-row="0">—</b>). Casting the parts whose mould pays back within 200 vehicles saves about <b data-draw="cd_cast" data-source="atv_summary" data-field="casting_saving_200" data-row="0">—</b> per ATV over the first 200 vehicles, so casting helps but cannot close the gap alone.</p>
+    <div class="u-panelhead"><div><h2>Cost-down: casting, moulds and the ATV goal</h2><p class="u-desc">Snapshot of 7 Dec 2026. Prices exclude VAT; * = estimate, not yet quoted.</p></div></div>
     <div class="u-tiles" id="cd-tiles">
       <div class="u-card u-tile u-static"><span class="u-lab">ATV cost today</span><span class="u-big" data-draw="t_cd_total" data-source="atv_summary" data-field="total" data-row="0">—</span><span class="u-note">Odoo BOM, per vehicle</span></div>
       <div class="u-card u-tile u-static"><span class="u-lab">Other vendors today</span><span class="u-big" data-draw="t_cd_ot" data-source="atv_summary" data-field="others" data-row="0">—</span><span class="u-note">Everything except Starway</span></div>
@@ -164,19 +163,18 @@
     <h3 class="u-sub2" id="cd-scen-h">ATV cost per vehicle, compared like for like</h3>
     <div class="u-legend" id="cd-scen-legend"><span><i data-cd="0"></i>Starway</span><span><i data-cd="1"></i>Other vendors</span></div>
     <div class="u-chart" id="cd-scen" data-draw="cd_scen" data-source="atv_scenarios"></div>
-    <p class="u-sub" id="cd-mxus">All prices exclude VAT: the 13% VAT Mxus pays Starway is refunded. Bought through Mxus, $2,000 of Starway parts becomes <b data-draw="cd_mxus" data-source="atv_summary" data-field="starway_via_mxus" data-row="0">—</b> per ATV with Mxus’s 25% management fee (charged on the VAT-inclusive $2,260, Marina 7 Dec), which is not in these totals.</p>
+    <p class="u-sub" id="cd-mxus">Bought through Mxus (+25% fee), the $2,000 Starway scope costs <b data-draw="cd_mxus" data-source="atv_summary" data-field="starway_via_mxus" data-row="0">—</b> per ATV (not in totals).</p>
 
     <h3 class="u-sub2" id="cd-all-h">Moulds: saving per ATV and break-even</h3>
-    <p class="u-desc"><b>Saving / ATV</b> = (CNC or today's price − cast price) × pieces per ATV, before the mould. <b>Net / ATV</b> = saving per ATV − mould cost ÷ vehicles built. <b>Break-even</b> = mould cost ÷ saving per ATV: below it, CNC or welding is cheaper; above it, casting is. * = estimate, not yet quoted by Starway.</p>
+    <p class="u-desc">Saving / ATV = (CNC − cast) × pieces · Net = saving − mould ÷ vehicles · Break-even = mould ÷ saving</p>
     <div class="u-ctrls"><select class="dash-select" aria-label="Vehicles built" id="cdvol"><option value="50">50 vehicles</option><option value="100">100 vehicles</option><option value="200">200 vehicles</option><option value="500">500 vehicles</option><option value="1000">1,000 vehicles</option></select></div>
-    <p class="u-take" data-draw="cd_alltake" data-source="all_moulds">—</p>
     <div class="u-tbl-wrap"><table class="u-tbl" id="cd-all" data-source="all_moulds" data-row-key="id">
       <thead><tr><th>Part</th><th class="n">Pieces / ATV</th><th class="n">CNC or today (each)</th><th class="n">Cast (each)</th><th class="n">Saving / ATV</th><th class="n">Mould</th><th class="n" id="cd-net-th">Net / ATV at 200</th><th class="n">Break-even (vehicles)</th></tr></thead>
       <tbody data-draw="cd_alltable"></tbody></table></div>
     <p class="u-sub" data-draw="cd_allnote" data-source="all_moulds"></p>
 
     <h3 class="u-sub2" id="cd-mould-h">The 10 moulds we already own: order 200 at once, or pay set-up per batch?</h3>
-    <p class="u-desc">Starway prices moulded parts (UCA, LCA, knuckles, rotor, motor covers, rim, C-channel and rail nuts) for 200 vehicles in one run. Below 200 it charges $303 set-up per mould per batch (Marina, 7 Dec). Moulded parts are worth <span data-draw="cd_mv" data-source="atv_summary" data-field="moulded_value_per_atv" data-row="0">—</span> per ATV; “bought ahead” is what is paid before the first 50 vehicles need it.</p>
+    <p class="u-desc">Under 200 vehicles per batch, Starway charges $303 set-up per mould.</p>
     <div class="u-tbl-wrap"><table class="u-tbl" id="cd-mould" data-source="mould_batches" data-row-key="batch">
       <thead><tr><th data-field="label">Batch size</th><th class="n" data-field="batches_for_200">Batches for 200</th><th class="n" data-field="setup_total">Set-up fees</th><th class="n" data-field="setup_per_vehicle">Per vehicle</th><th class="n" data-field="ahead_cash">Moulded parts bought ahead</th></tr></thead>
       <tbody data-draw="cd_mouldtable"></tbody></table></div>

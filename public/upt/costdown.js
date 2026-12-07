@@ -115,7 +115,7 @@
     tb.replaceChildren(...out);
   });
   dash.draw('cd_allnote', el => {
-    const a = amCalc(); if (!a) { el.textContent = ''; return; } const o = a.out, n = a.newOnly;
-    el.textContent = `The ordered moulds (UCA, LCA, knuckles) are already in today's ATV price, so only the new ones lower today's cost: ${m2(n.net)} per ATV at ${vfmt(a.V)} vehicles. Left out because they do not pay back within 200 vehicles: ${o.rs.map(r => `${r.part} (${r.be == null ? 'never' : vfmt(r.be)})`).join(', ')}, together ${m2(o.sv)} per ATV for ${m0(o.m)} of moulds. Not counted: tooling with no CNC alternative (rotor, motor covers, rim, C-channel and rail nuts, extrusion dies, ABS fender, hatch gasket and EPP moulds). Hover a row for its calculation and source.`;
+    const a = amCalc(); if (!a) { el.textContent = ''; return; }
+    el.textContent = `Ordered moulds are already in today's price; the new ones cut it by ${m2(a.newOnly.net)} per ATV at ${vfmt(a.V)}. Not worth it within 200: ${a.out.rs.map(r => `${r.part} (${r.be == null ? 'never' : vfmt(r.be)})`).join(', ')}.`;
   });
 })();
