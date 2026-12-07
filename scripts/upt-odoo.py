@@ -168,12 +168,15 @@ def walkp(v, s):
         if c['kind'] == 'Part': usedp[c['sku']].add(vname(v))
         else: walkp(v, c['sku'])
 for v in veh: walkp(v['sku'], v['sku'])
+def woq(it):   # parts ordered from the work order but not in a vehicle BOM carry 'WO qty N' in x_bom_ref
+    m = re.search(r'WO qty (\d+(?:\.\d+)?)', it.get('bom_codes') or '')
+    return float(m.group(1)) if m else 0
 pr = []
 for it in raw['items']:
     if it['kind'] != 'Part': continue
     s = it['sku']; loc = sup_loc[s].most_common(1)[0][0] if sup_loc[s] else ''
-    pr.append(dict(sku=s, part=it['name'], vendor=it['vendor'] or '—', drawing=it['drawing'], used_in=', '.join(sorted(usedp[s])),
-                   need=r1(gross[s]), at_mxus=r1(at_mxus[s]), at_supplier=r1(at_sup[s]), supplier_location=loc, on_order=r1(on_order[s]), eta=eta.get(s, ''), po=', '.join(sorted(po_of[s])),
+    pr.append(dict(sku=s, part=it['name'], vendor=it['vendor'] or '—', drawing=it['drawing'], used_in=', '.join(sorted(usedp[s])) or ('Work order only' if woq(it) else ''),
+                   need=r1(gross[s] + woq(it)), wo_qty=r1(woq(it)), at_mxus=r1(at_mxus[s]), at_supplier=r1(at_sup[s]), supplier_location=loc, on_order=r1(on_order[s]), eta=eta.get(s, ''), po=', '.join(sorted(po_of[s])),
                    lead_days=it['lead_days'] if it['lead_days'] is not None else 60, need_by=need_by))
 plan = [dict(vehicle=vname(v['sku']), sku=v['sku'], planned=r1(planned[v['sku']]), built=r1(produced[v['sku']])) for v in veh]
 order = ['ATV', 'Golf Cart', 'Mobile Display', 'Quadricycle', 'Dump Transporter']
@@ -189,7 +192,7 @@ snap = [dict(refreshed_at=AT, planned_total=r1(sum(planned.values())), built_tot
 MO_STATE = {'draft': 'Draft', 'confirmed': 'Planned', 'progress': 'In production', 'to_close': 'Ready to ship', 'done': 'Received at Mxus'}
 def asm_of(sk):
     ps = sorted(p for p in parents[sk] if I.get(p, {}).get('kind') == 'Sub-assembly')
-    return re.sub(r'\s*\(.*\)$', '', I[ps[0]]['name']) if ps else ''
+    return re.sub(r'\s*\(.*\)$', '', I[ps[0]]['name']) if ps else ('Work-order extras' if woq(I.get(sk, {})) else '')
 vprod = [dict(mo=m['mo'], vendor=m['vendor'], sku=m['sku'], part=I.get(m['sku'], {}).get('name', m['sku']), assembly=asm_of(m['sku']),
               qty=r1(m['qty']), produced=r1(m['produced']), status=MO_STATE.get(m['state'], m['state']), start=m['start'], due=m['due'], receipt=m.get('receipt', ''))
          for m in raw['mos'] if m.get('vendor')]
