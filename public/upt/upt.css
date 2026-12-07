@@ -110,6 +110,10 @@ button { font: inherit; color: inherit; }
 .u-st-In-production, .u-st-In-production-\+ { color: var(--c1); background: var(--soft-info); }
 .u-st-Ready-to-ship, .u-st-Ready-to-ship-\+ { color: var(--warn); background: var(--soft-warn); }
 .u-st-Received-at-Mxus { color: var(--ok); background: var(--soft-ok); }
+.u-st-Not-ordered { color: var(--bad); background: var(--soft-bad); }
+.u-st-On-PO { color: var(--fg-muted); background: var(--grid); }
+.u-st-At-vendor { color: var(--warn); background: var(--soft-warn); }
+.u-st-At-Mxus { color: var(--ok); background: var(--soft-ok); }
 .u-err { color: var(--bad); font-size: 13px; }
 
 .u-bom tr.u-node { cursor: pointer; }

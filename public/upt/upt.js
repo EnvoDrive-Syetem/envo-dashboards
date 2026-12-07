@@ -69,7 +69,7 @@ window.U = (function(){
       d3.select(this).select('text.vl').attr('x', x(opt.endv ? opt.endv(r) : acc) + 6).attr('y', bh/2).attr('dy','0.35em').text(opt.end(r)); });
     g.classed('is-click', !!opt.click).classed('is-dim', r => opt.dim ? opt.dim(r) : false).on('click', opt.click ? (ev, r) => opt.click(r) : null);
   }
-  return {money, num, short$, fd, pdate, stageColor, tip, msg, rows, hbar, state:{status:'short', vendor:'', vehicle:''}};
+  return {money, num, short$, fd, pdate, stageColor, tip, msg, rows, hbar, state:{status:'short', vendor:'', vehicle:'ATV'}};
 })();
 U.imgSrc = sku => {
   // Claude version: 'images' data set holds data URIs. GitHub version: bom_items rows carry an image path under ../data/upt/.
@@ -87,17 +87,18 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
   const panels = () => document.querySelectorAll('.u-panel');
   let lastTile = null;
   function open(tile){
-    const id = tile && tile.getAttribute('aria-expanded') !== 'true' ? tile.dataset.panel : null;
+    const byId = typeof tile === 'string'; const id = byId ? tile : tile && tile.getAttribute('aria-expanded') !== 'true' ? tile.dataset.panel : null; if (byId) tile = null;
     panels().forEach(p => { p.hidden = p.id !== id; });
     tiles().forEach(t => t.setAttribute('aria-expanded', t === tile && id ? 'true' : 'false'));
     document.querySelectorAll('.u-scrim').forEach(x => { x.hidden = !id; });
     document.body.classList.toggle('u-locked', !!id);
-    if (id && tile.dataset.status !== undefined) { U.state.status = tile.dataset.status; document.querySelectorAll('#stsel').forEach(s => { s.value = U.state.status; }); dash.draw('shorttable'); dash.draw('shortcount'); }
+    if (id && tile && tile.dataset.status !== undefined) { U.state.status = tile.dataset.status; document.querySelectorAll('#stsel').forEach(s => { s.value = U.state.status; }); dash.draw('shorttable'); dash.draw('shortcount'); }
     if (id) { const p = document.getElementById(id); if (p) { p.scrollTop = 0; const c = p.querySelector('.u-close'); if (c) c.focus({preventScroll: true}); } }
     else if (lastTile) lastTile.focus({preventScroll: true});
     if (tile && id) lastTile = tile;
   }
   tiles().forEach(t => t.addEventListener('click', () => open(t)));
+  U.openPanel = id => open(id);
   const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod']};
   function showTab(id, push) {
     if (!VIEWS[id]) id = 'tab-overview';
@@ -129,7 +130,8 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
   document.querySelectorAll('[data-close], .u-scrim').forEach(b => b.addEventListener('click', () => open(null)));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.u-panel:not([hidden])')) open(null); });
   document.querySelectorAll('#stsel').forEach(s => { s.value = U.state.status; s.addEventListener('change', () => { U.state.status = s.value; dash.draw('shorttable'); dash.draw('shortcount'); }); });
-  document.querySelectorAll('#vehsel').forEach(s => s.addEventListener('change', () => { U.state.vehicle = s.value; dash.draw('wherechart'); }));
+  document.querySelectorAll('#vehsel').forEach(s => { s.value = U.state.vehicle; s.addEventListener('change', () => { U.state.vehicle = s.value; dash.draw('wherechart'); }); });
+  document.querySelectorAll('#allparts').forEach(b => b.addEventListener('click', () => U.openParts(U.state.vehicle || 'ATV', '')));
   let was = [];
   window.addEventListener('beforeprint', () => { was = Array.from(panels()).map(p => p.hidden); panels().forEach(p => { p.hidden = false; }); });
   window.addEventListener('afterprint', () => { panels().forEach((p,i) => { if (was.length) p.hidden = was[i]; }); });
@@ -291,17 +293,116 @@ dash.draw('planchart', el => {
     endv: r => r.planned, end: r => `${r.buildable} of ${r.planned}`,
     tip: (r) => [r.vehicle, `Planned ${r.planned}`, `Buildable now ${r.buildable}`, r.limited_by !== '—' ? `Limited by ${r.limited_by}` : 'Fully covered']});
 });
-dash.draw('wherechart', el => {
-  const d = dash.data('subassemblies');
-  if (d.status !== 'ok') { if (d.status === 'error') U.msg(el, 'Sub-assembly data failed to load.', 'u-err'); else el.replaceChildren(); return; }
-  const rows = d.data.filter(r => n0(r.target) > 0 && (!U.state.vehicle || String(r.used_in).split(', ').includes(U.state.vehicle)));
-  if (!rows.length) { U.msg(el, 'Nothing needed yet: there is no vehicle plan in Odoo for this selection.'); return; }
-  const keys = ['not_ordered','in_production','at_supplier','at_mxus','assembled'], names = ['Not ordered','In production','Held at supplier','At Mxus','In vehicles'];
-  U.hbar(el, rows, {aria: 'Quantity of each sub-assembly needed for the plan, split by where it is', key: r => r.sku, label: r => r.item,
-    max: () => 1, segs: r => keys.map((k,i) => ({v: n0(r[k]) / (n0(r.target) || 1), q: n0(r[k]), color: U.stageColor(i), name: names[i]})).filter(s => s.q > 0),
-    end: r => U.num(n0(r.target)),
-    tip: (r, s) => [r.item, `${s.name}: ${U.num(s.q)} of ${U.num(n0(r.target))}${s.name === 'Held at supplier' && r.supplier_location ? ' (' + r.supplier_location + ')' : ''}`, `Made by ${r.made_by}`, r.next_eta ? `Next arrival ${U.fd(r.next_eta)}` : ''].filter(Boolean)});
+// Part readiness per sub-assembly, for one vehicle type. Basis = planned vehicles of that type, or a batch of 50 until there is a plan.
+U.BATCH = 50;
+U.PSTAGES = [['not_ordered', 'Not ordered', 0], ['ordered', 'On PO, not started', 1], ['in_prod', 'In production at vendor', 2], ['at_vendor', 'Made / held at vendor', 3], ['at_mxus', 'At Mxus', 4]];
+dash.calc('part_ready', {
+  title: 'Part readiness by sub-assembly',
+  description: 'For each vehicle type: every part in each sub-assembly, the quantity needed for the plan (or a batch of 50 until there is a plan), and how much of it is at Mxus, made or held at a vendor, in production at a vendor, on a PO not started, or not ordered. Vendor progress comes from the subcontracting manufacturing orders.',
+  inputs: ['bom_items', 'bom_lines', 'parts', 'subassemblies', 'vendor_prod', 'plan_mix'],
+  fn: (bom_items, bom_lines, parts, subassemblies, vendor_prod, plan_mix) => {
+    const I = new Map(bom_items.map(i => [i.sku, i])), P = new Map(parts.map(p => [p.sku, p])), S = new Map(subassemblies.map(s => [s.sku, s]));
+    const kids = new Map(); bom_lines.forEach(l => { if (!kids.has(l.parent)) kids.set(l.parent, []); kids.get(l.parent).push(l); });
+    const plan = new Map(plan_mix.map(p => [p.sku, n0(p.planned)]));
+    const MO = new Map(); vendor_prod.forEach(m => { if (m.status === 'Received at Mxus') return; const o = MO.get(m.sku) || {qty: 0, produced: 0, started: 0, list: []}; o.qty += n0(m.qty); o.produced += n0(m.produced); if (m.status !== 'Planned' && m.status !== 'Draft') o.started += n0(m.qty) - n0(m.produced); o.list.push(m); MO.set(m.sku, o); });
+    const bn = s => String(s || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const out = [];
+    bom_items.filter(i => i.kind === 'Vehicle').forEach(v => {
+      const veh = String(v.name).replace(/^UPT /, ''), planned = plan.get(v.sku) || 0, N = planned > 0 ? planned : U.BATCH;
+      const lines = new Map(); // group|sku -> {group, sku, per}
+      const total = new Map(); // sku -> need for this vehicle
+      const walk = (sku, mult, group, sec) => (kids.get(sku) || []).forEach(l => {
+        const it = I.get(l.child); if (!it) return; const q = mult * n0(l.qty);
+        if (it.kind === 'Section') return walk(it.sku, q, '', bn(it.name));
+        if (it.kind === 'Sub-assembly') { const s = S.get(it.sku); const have = s ? n0(s.at_mxus) + n0(s.assembled) + n0(s.at_supplier) + n0(s.in_production) : 0;
+          const left = Math.max(0, q * N - have) / N; return walk(it.sku, left, group || bn(it.name), sec); }
+        if (it.kind !== 'Part') return;
+        const g = group || (sec ? 'Loose parts in ' + sec : 'Loose parts'); const k = g + '|' + it.sku;
+        const o = lines.get(k) || {group: g, sku: it.sku, per: 0}; o.per += q; lines.set(k, o);
+        total.set(it.sku, (total.get(it.sku) || 0) + q * N);
+      });
+      walk(v.sku, 1, '', '');
+      const alloc = new Map();
+      total.forEach((need, sku) => {
+        const p = P.get(sku) || {}, m = MO.get(sku) || {qty: 0, produced: 0, started: 0, list: []};
+        const oo = n0(p.on_order), made = Math.min(m.produced, oo), inprod = Math.min(Math.max(0, m.started), oo - made);
+        const sup = [['at_mxus', n0(p.at_mxus)], ['at_vendor', n0(p.at_supplier) + made], ['in_prod', inprod], ['ordered', Math.max(0, oo - made - inprod)]];
+        let left = need; const a = {need, supply: sup.reduce((x, s) => x + s[1], 0)};
+        sup.forEach(([k, q]) => { const t = Math.min(left, q); a[k] = t; left -= t; }); a.not_ordered = left;
+        alloc.set(sku, {a, p, m});
+      });
+      lines.forEach(o => {
+        const {a, p, m} = alloc.get(o.sku), it = I.get(o.sku) || {}, f = o.per * N / (a.need || 1);
+        const r = {vehicle: veh, basis: N, planned, group: o.group, sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
+        U.PSTAGES.forEach(([k]) => { r[k] = a[k] * f; });
+        r.covers = o.per > 0 ? Math.floor(a.supply / (a.need / N) + 1e-9) : 0;
+        r.status = a.not_ordered > 1e-9 ? 'Not ordered' : a.ordered > 1e-9 ? 'On PO' : a.in_prod > 1e-9 ? 'In production' : a.at_vendor > 1e-9 ? 'At vendor' : 'At Mxus';
+        r.po = p.po || ''; r.eta = p.eta || '';
+        const ms = m.list; r.mo = ms.map(x => x.mo).join(', '); r.mo_status = Array.from(new Set(ms.map(x => x.status))).join(', ');
+        r.mo_qty = m.qty; r.produced = m.produced; r.due = ms.map(x => x.due).filter(Boolean).sort()[0] || r.eta;
+        out.push(r);
+      });
+    });
+    return out;
+  }
 });
+dash.calc('sa_ready', {
+  title: 'Sub-assembly readiness (parts)',
+  description: 'Per vehicle type and sub-assembly: share of the parts needed that are at each stage (each part weighted equally), parts ordered and the number of vehicles the parts on hand or ordered cover.',
+  inputs: ['part_ready'],
+  fn: (part_ready) => {
+    const G = new Map();
+    part_ready.forEach(r => { const k = r.vehicle + '|' + r.group; const g = G.get(k) || {vehicle: r.vehicle, group: r.group, basis: r.basis, planned: r.planned, parts: 0, ordered_parts: 0, covers: Infinity}; U.PSTAGES.forEach(([s]) => { g[s] = (g[s] || 0) + (r.need ? r[s] / r.need : 0); });
+      g.parts++; if (r.not_ordered < 1e-9) g.ordered_parts++; g.covers = Math.min(g.covers, r.covers); G.set(k, g); });
+    return Array.from(G.values()).map(g => { U.PSTAGES.forEach(([s]) => { g[s] = g[s] / g.parts; }); g.covers = Math.min(g.covers, g.basis); return g; })
+      .sort((a, b) => a.vehicle.localeCompare(b.vehicle) || (a.group.startsWith('Loose') - b.group.startsWith('Loose')) || a.group.localeCompare(b.group));
+  }
+});
+dash.draw('wherechart', el => {
+  const d = dash.data('sa_ready');
+  if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'BOM or stock data failed to load.', 'u-err'); else el.replaceChildren(); return; }
+  const veh = U.state.vehicle || 'ATV', rows = d.data.filter(r => r.vehicle === veh);
+  document.querySelectorAll('#wherebasis').forEach(b => { b.textContent = rows.length ? (rows[0].planned > 0 ? `${U.num(rows[0].basis)} planned ${veh}s (Odoo plan)` : `a batch of ${U.BATCH} ${veh}s (no vehicle plan in Odoo yet)`) : ''; });
+  if (!rows.length) { U.msg(el, 'No BOM found for this vehicle.'); return; }
+  U.hbar(el, rows, {aria: 'Parts of each sub-assembly by stage, for ' + veh, key: r => r.group, label: r => r.group, bh: 18, mr: 120,
+    max: () => 1, segs: r => U.PSTAGES.map(([k, name, c]) => ({v: r[k], color: U.stageColor(c), name})).filter(s => s.v > 1e-9),
+    end: r => `${r.ordered_parts}/${r.parts} parts ordered`,
+    tip: (r, s) => [r.group, `${s.name}: ${Math.round(s.v * 100)}% of the parts needed`, `${r.ordered_parts} of ${r.parts} parts fully ordered`, `Parts cover ${r.covers} of ${r.basis} vehicles`, 'Click for the part-by-part breakdown'],
+    click: r => U.openParts(r.vehicle, r.group)});
+});
+{
+  const st = U.state; st.sagrp = ''; st.saveh = 'ATV'; st.sast = '';
+  const ORDER = {'Not ordered': 0, 'On PO': 1, 'In production': 2, 'At vendor': 3, 'At Mxus': 4};
+  const f1 = v => v > 1e-9 ? U.num(Math.round(v * 10) / 10) : '';
+  const list = (anyStatus) => { const d = dash.data('part_ready'); if (d.status !== 'ok' || !d.data) return null;
+    const seen = new Map(); d.data.filter(r => r.vehicle === st.saveh && (!st.sagrp || r.group === st.sagrp)).forEach(r => { if (st.sagrp) { seen.set(r.sku + '|' + r.group, r); return; }
+      const o = seen.get(r.sku); if (o) { o.per += r.per; o.need += r.need; U.PSTAGES.forEach(([k]) => { o[k] += r[k]; }); o.group += ', ' + r.group; } else seen.set(r.sku, {...r}); });
+    return Array.from(seen.values()).filter(r => anyStatus || !st.sast || r.status === st.sast).sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.group.localeCompare(b.group) || a.sku.localeCompare(b.sku)); };
+  const redraw = () => ['satable', 'sasum', 'sagrpsel'].forEach(n => dash.draw(n));
+  U.openParts = (veh, group) => { st.saveh = veh; st.sagrp = group || ''; st.sast = ''; document.querySelectorAll('#sast').forEach(s => { s.value = ''; }); U.openPanel('p-sa'); redraw(); };
+  document.querySelectorAll('#sast').forEach(s => s.addEventListener('change', () => { st.sast = s.value; redraw(); }));
+  dash.draw('sagrpsel', sel => {
+    const d = dash.data('sa_ready'); if (d.status !== 'ok' || !d.data) return;
+    const gs = d.data.filter(r => r.vehicle === st.saveh).map(r => r.group);
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'All parts of the ' + st.saveh;
+    sel.replaceChildren(o0, ...gs.map(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; return o; }));
+    sel.value = st.sagrp; sel.onchange = () => { st.sagrp = sel.value; redraw(); };
+  });
+  dash.draw('sasum', el => {
+    const r = list(); if (!r) { el.textContent = '—'; return; }
+    const all = list(true); const basis = all.length ? all[0].basis : U.BATCH;
+    const cnt = {}; all.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
+    const cov = all.length ? Math.min(basis, d3.min(all, x => x.covers)) : 0;
+    document.querySelectorAll('#satitle').forEach(h => { h.textContent = (st.sagrp || 'All parts') + ' · ' + st.saveh; });
+    el.textContent = `${all.length} parts for ${U.num(basis)} vehicles${all.length && all[0].planned > 0 ? '' : ' (batch basis, no plan in Odoo yet)'} · ` + Object.keys(ORDER).filter(k => cnt[k]).map(k => `${cnt[k]} ${k.toLowerCase().replace(/po$/, "PO")}`).join(' · ') + ` · parts on hand or ordered cover ${cov} of ${U.num(basis)} vehicles · ${r.length} shown`;
+  });
+  dash.draw('satable', tb => {
+    const r = list(); if (!r) { tb.replaceChildren(); return; }
+    if (!r.length) { tb.replaceChildren(); const td = tb.insertRow().insertCell(); td.colSpan = 14; td.className = 'u-sub'; td.textContent = 'No parts match.'; return; }
+    U.rows(tb, r, x => [{pill: x.status}, {img: x.sku, text: x.part}, {sku: x.sku}, x.vendor, {n: U.num(Math.round(x.per * 1000) / 1000)}, {n: U.num(Math.round(x.need * 10) / 10)}, {n: f1(x.at_mxus)}, {n: f1(x.at_vendor)}, {n: f1(x.in_prod)}, {n: f1(x.ordered)}, {n: f1(x.not_ordered)},
+      [x.po, x.mo_status ? (x.mo_status + (x.mo_qty ? ` ${U.num(x.produced)}/${U.num(x.mo_qty)} made` : '')) : ''].filter(Boolean).join(' · '), U.fd(x.due || ''), {n: U.num(x.covers)}], 'sku');
+  });
+}
 dash.draw('spendchart', el => {
   const d = dash.data('vendor_spend');
   if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'PO data failed to load.', 'u-err'); else el.replaceChildren(); return; }
