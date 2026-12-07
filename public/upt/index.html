@@ -103,7 +103,7 @@
   </section>
 
   <section class="u-sec u-panel" role="dialog" aria-modal="true" id="p-sa" hidden>
-    <div class="u-panelhead"><div><h2 id="satitle">Parts</h2><p class="u-desc">Every part, its need for the batch, and where that quantity is: at Mxus, made or held at the vendor, in production at the vendor (subcontracting MO), on a PO not started yet, or not ordered. Covers = vehicles the parts on hand or ordered are enough for.</p></div><button class="u-close" data-close aria-label="Close">✕</button></div>
+    <div class="u-panelhead"><div><h2 id="satitle">Parts</h2><p class="u-desc">Every part, its need for the batch, and where that quantity is: at Mxus, made or held at the vendor, in production at the vendor (subcontracting MO), on a PO not started yet, or not ordered. Covers = vehicles the parts on hand or ordered are enough for (for work-order extras: sets on hand or ordered).</p></div><button class="u-close" data-close aria-label="Close">✕</button></div>
     <div class="u-ctrls"><select class="dash-select" aria-label="Sub-assembly" id="sagrp" data-draw="sagrpsel" data-source="sa_ready"></select>
       <select class="dash-select" aria-label="Status" id="sast"><option value="">All statuses</option><option>Not ordered</option><option>On PO</option><option>In production</option><option>At vendor</option><option>At Mxus</option></select></div>
     <p class="u-sub" data-draw="sasum" data-source="part_ready">—</p>
@@ -159,7 +159,7 @@
   <section class="u-sec u-card" id="where">
     <h2>Where every sub-assembly is, part by part</h2>
     <p class="u-desc">Share of the parts each sub-assembly needs for <span id="wherebasis">the plan</span>, by stage. Click a bar for the part-by-part breakdown with PO and vendor production status.</p>
-    <div class="u-ctrls"><select class="dash-select" aria-label="Vehicle" id="vehsel"><option>ATV</option><option>Golf Cart</option><option>Mobile Display</option><option>Quadricycle</option><option>Dump Transporter</option></select> <button class="u-btn" id="allparts">All parts list</button></div>
+    <div class="u-ctrls"><select class="dash-select" aria-label="Vehicle" id="vehsel"><option>ATV</option><option>Golf Cart</option><option>Mobile Display</option><option>Quadricycle</option><option>Dump Transporter</option><option>Work-order extras</option></select> <button class="u-btn" id="allparts">All parts list</button></div>
     <div class="u-legend" id="where-legend"><span><i data-stage="0"></i>Not ordered</span><span><i data-stage="1"></i>On PO, not started</span><span><i data-stage="2"></i>In production at vendor</span><span><i data-stage="3"></i>Made / held at vendor</span><span><i data-stage="4"></i>At Mxus</span></div>
     <div class="u-chart" data-draw="wherechart" data-source="sa_ready"></div>
   </section>

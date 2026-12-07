@@ -294,7 +294,7 @@ dash.draw('planchart', el => {
     tip: (r) => [r.vehicle, `Planned ${r.planned}`, `Buildable now ${r.buildable}`, r.limited_by !== '—' ? `Limited by ${r.limited_by}` : 'Fully covered']});
 });
 // Part readiness per sub-assembly, for one vehicle type. Basis = planned vehicles of that type, or a batch of 50 until there is a plan.
-U.BATCH = 50;
+U.BATCH = 50; U.EXTRAS = 'Work-order extras';
 U.PSTAGES = [['not_ordered', 'Not ordered', 0], ['ordered', 'On PO, not started', 1], ['in_prod', 'In production at vendor', 2], ['at_vendor', 'Made / held at vendor', 3], ['at_mxus', 'At Mxus', 4]];
 dash.calc('part_ready', {
   title: 'Part readiness by sub-assembly',
@@ -306,6 +306,21 @@ dash.calc('part_ready', {
     const plan = new Map(plan_mix.map(p => [p.sku, n0(p.planned)]));
     const MO = new Map(); vendor_prod.forEach(m => { if (m.status === 'Received at Mxus') return; const o = MO.get(m.sku) || {qty: 0, produced: 0, started: 0, list: []}; o.qty += n0(m.qty); o.produced += n0(m.produced); if (m.status !== 'Planned' && m.status !== 'Draft') o.started += n0(m.qty) - n0(m.produced); o.list.push(m); MO.set(m.sku, o); });
     const bn = s => String(s || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const allocate = (sku, need) => {
+      const p = P.get(sku) || {}, m = MO.get(sku) || {qty: 0, produced: 0, started: 0, list: []};
+      const oo = n0(p.on_order), made = Math.min(m.produced, oo), inprod = Math.min(Math.max(0, m.started), oo - made);
+      const sup = [['at_mxus', n0(p.at_mxus)], ['at_vendor', n0(p.at_supplier) + made], ['in_prod', inprod], ['ordered', Math.max(0, oo - made - inprod)]];
+      let left = need; const a = {need, supply: sup.reduce((x, s) => x + s[1], 0)};
+      sup.forEach(([k, q]) => { const t = Math.min(left, q); a[k] = t; left -= t; }); a.not_ordered = left;
+      return {a, p, m};
+    };
+    const finish = (r, a, p, m) => {
+      r.status = a.not_ordered > 1e-9 ? 'Not ordered' : a.ordered > 1e-9 ? 'On PO' : a.in_prod > 1e-9 ? 'In production' : a.at_vendor > 1e-9 ? 'At vendor' : 'At Mxus';
+      r.po = p.po || ''; r.eta = p.eta || '';
+      const ms = m.list; r.mo = ms.map(x => x.mo).join(', '); r.mo_status = Array.from(new Set(ms.map(x => x.status))).join(', ');
+      r.mo_qty = m.qty; r.produced = m.produced; r.due = ms.map(x => x.due).filter(Boolean).sort()[0] || r.eta;
+      return r;
+    };
     const out = [];
     bom_items.filter(i => i.kind === 'Vehicle').forEach(v => {
       const veh = String(v.name).replace(/^UPT /, ''), planned = plan.get(v.sku) || 0, N = planned > 0 ? planned : U.BATCH;
@@ -323,25 +338,21 @@ dash.calc('part_ready', {
       });
       walk(v.sku, 1, '', '');
       const alloc = new Map();
-      total.forEach((need, sku) => {
-        const p = P.get(sku) || {}, m = MO.get(sku) || {qty: 0, produced: 0, started: 0, list: []};
-        const oo = n0(p.on_order), made = Math.min(m.produced, oo), inprod = Math.min(Math.max(0, m.started), oo - made);
-        const sup = [['at_mxus', n0(p.at_mxus)], ['at_vendor', n0(p.at_supplier) + made], ['in_prod', inprod], ['ordered', Math.max(0, oo - made - inprod)]];
-        let left = need; const a = {need, supply: sup.reduce((x, s) => x + s[1], 0)};
-        sup.forEach(([k, q]) => { const t = Math.min(left, q); a[k] = t; left -= t; }); a.not_ordered = left;
-        alloc.set(sku, {a, p, m});
-      });
+      total.forEach((need, sku) => alloc.set(sku, allocate(sku, need)));
       lines.forEach(o => {
         const {a, p, m} = alloc.get(o.sku), it = I.get(o.sku) || {}, f = o.per * N / (a.need || 1);
-        const r = {vehicle: veh, basis: N, planned, group: o.group, sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
+        const r = {vehicle: veh, unit: 'vehicles', basis: N, planned, group: o.group, sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
         U.PSTAGES.forEach(([k]) => { r[k] = a[k] * f; });
         r.covers = o.per > 0 ? Math.floor(a.supply / (a.need / N) + 1e-9) : 0;
-        r.status = a.not_ordered > 1e-9 ? 'Not ordered' : a.ordered > 1e-9 ? 'On PO' : a.in_prod > 1e-9 ? 'In production' : a.at_vendor > 1e-9 ? 'At vendor' : 'At Mxus';
-        r.po = p.po || ''; r.eta = p.eta || '';
-        const ms = m.list; r.mo = ms.map(x => x.mo).join(', '); r.mo_status = Array.from(new Set(ms.map(x => x.status))).join(', ');
-        r.mo_qty = m.qty; r.produced = m.produced; r.due = ms.map(x => x.due).filter(Boolean).sort()[0] || r.eta;
-        out.push(r);
+        out.push(finish(r, a, p, m));
       });
+    });
+    // Parts ordered from the work order that are in no vehicle BOM (Odoo x_bom_ref 'WO qty N'): need = work-order quantity.
+    parts.filter(p => n0(p.wo_qty) > 0).forEach(p0 => {
+      const N = n0(p0.wo_qty), {a, p, m} = allocate(p0.sku, N), it = I.get(p0.sku) || {};
+      const r = {vehicle: U.EXTRAS, unit: 'sets', basis: N, planned: 0, group: it.name || p0.part, sku: p0.sku, part: it.name || p0.part, vendor: it.vendor || p0.vendor || '', drawing: it.drawing || '', per: 1, need: N};
+      U.PSTAGES.forEach(([k]) => { r[k] = a[k]; }); r.covers = Math.floor(a.supply + 1e-9);
+      out.push(finish(r, a, p, m));
     });
     return out;
   }
@@ -352,7 +363,7 @@ dash.calc('sa_ready', {
   inputs: ['part_ready'],
   fn: (part_ready) => {
     const G = new Map();
-    part_ready.forEach(r => { const k = r.vehicle + '|' + r.group; const g = G.get(k) || {vehicle: r.vehicle, group: r.group, basis: r.basis, planned: r.planned, parts: 0, ordered_parts: 0, covers: Infinity}; U.PSTAGES.forEach(([s]) => { g[s] = (g[s] || 0) + (r.need ? r[s] / r.need : 0); });
+    part_ready.forEach(r => { const k = r.vehicle + '|' + r.group; const g = G.get(k) || {vehicle: r.vehicle, unit: r.unit, group: r.group, basis: r.basis, planned: r.planned, parts: 0, ordered_parts: 0, covers: Infinity}; U.PSTAGES.forEach(([s]) => { g[s] = (g[s] || 0) + (r.need ? r[s] / r.need : 0); });
       g.parts++; if (r.not_ordered < 1e-9) g.ordered_parts++; g.covers = Math.min(g.covers, r.covers); G.set(k, g); });
     return Array.from(G.values()).map(g => { U.PSTAGES.forEach(([s]) => { g[s] = g[s] / g.parts; }); g.covers = Math.min(g.covers, g.basis); return g; })
       .sort((a, b) => a.vehicle.localeCompare(b.vehicle) || (a.group.startsWith('Loose') - b.group.startsWith('Loose')) || a.group.localeCompare(b.group));
@@ -362,12 +373,12 @@ dash.draw('wherechart', el => {
   const d = dash.data('sa_ready');
   if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'BOM or stock data failed to load.', 'u-err'); else el.replaceChildren(); return; }
   const veh = U.state.vehicle || 'ATV', rows = d.data.filter(r => r.vehicle === veh);
-  document.querySelectorAll('#wherebasis').forEach(b => { b.textContent = rows.length ? (rows[0].planned > 0 ? `${U.num(rows[0].basis)} planned ${veh}s (Odoo plan)` : `a batch of ${U.BATCH} ${veh}s (no vehicle plan in Odoo yet)`) : ''; });
+  document.querySelectorAll('#wherebasis').forEach(b => { b.textContent = veh === U.EXTRAS ? 'the work-order quantities (parts ordered outside the vehicle BOMs)' : rows.length ? (rows[0].planned > 0 ? `${U.num(rows[0].basis)} planned ${veh}s (Odoo plan)` : `a batch of ${U.BATCH} ${veh}s (no vehicle plan in Odoo yet)`) : ''; });
   if (!rows.length) { U.msg(el, 'No BOM found for this vehicle.'); return; }
   U.hbar(el, rows, {aria: 'Parts of each sub-assembly by stage, for ' + veh, key: r => r.group, label: r => r.group, bh: 18, mr: 120,
     max: () => 1, segs: r => U.PSTAGES.map(([k, name, c]) => ({v: r[k], color: U.stageColor(c), name})).filter(s => s.v > 1e-9),
-    end: r => `${r.ordered_parts}/${r.parts} parts ordered`,
-    tip: (r, s) => [r.group, `${s.name}: ${Math.round(s.v * 100)}% of the parts needed`, `${r.ordered_parts} of ${r.parts} parts fully ordered`, `Parts cover ${r.covers} of ${r.basis} vehicles`, 'Click for the part-by-part breakdown'],
+    end: r => r.unit === 'sets' ? `${U.num(r.covers)}/${U.num(r.basis)} ordered` : `${r.ordered_parts}/${r.parts} parts ordered`,
+    tip: (r, s) => [r.group, `${s.name}: ${Math.round(s.v * 100)}% of the parts needed`, `${r.ordered_parts} of ${r.parts} parts fully ordered`, r.unit === 'sets' ? `${r.covers} of ${r.basis} on hand or ordered` : `Parts cover ${r.covers} of ${r.basis} vehicles`, 'Click for the part-by-part breakdown'],
     click: r => U.openParts(r.vehicle, r.group)});
 });
 {
@@ -384,7 +395,7 @@ dash.draw('wherechart', el => {
   dash.draw('sagrpsel', sel => {
     const d = dash.data('sa_ready'); if (d.status !== 'ok' || !d.data) return;
     const gs = d.data.filter(r => r.vehicle === st.saveh).map(r => r.group);
-    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'All parts of the ' + st.saveh;
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = st.saveh === U.EXTRAS ? 'All work-order extras' : 'All parts of the ' + st.saveh;
     sel.replaceChildren(o0, ...gs.map(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; return o; }));
     sel.value = st.sagrp; sel.onchange = () => { st.sagrp = sel.value; redraw(); };
   });
@@ -394,7 +405,8 @@ dash.draw('wherechart', el => {
     const cnt = {}; all.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
     const cov = all.length ? Math.min(basis, d3.min(all, x => x.covers)) : 0;
     document.querySelectorAll('#satitle').forEach(h => { h.textContent = (st.sagrp || 'All parts') + ' · ' + st.saveh; });
-    el.textContent = `${all.length} parts for ${U.num(basis)} vehicles${all.length && all[0].planned > 0 ? '' : ' (batch basis, no plan in Odoo yet)'} · ` + Object.keys(ORDER).filter(k => cnt[k]).map(k => `${cnt[k]} ${k.toLowerCase().replace(/po$/, "PO")}`).join(' · ') + ` · parts on hand or ordered cover ${cov} of ${U.num(basis)} vehicles · ${r.length} shown`;
+    const ex = st.saveh === U.EXTRAS;
+    el.textContent = (ex ? `${all.length} parts ordered from the work order outside the vehicle BOMs · ` : `${all.length} parts for ${U.num(basis)} vehicles${all.length && all[0].planned > 0 ? '' : ' (batch basis, no plan in Odoo yet)'} · `) + Object.keys(ORDER).filter(k => cnt[k]).map(k => `${cnt[k]} ${k.toLowerCase().replace(/po$/, "PO")}`).join(' · ') + (ex ? '' : ` · parts on hand or ordered cover ${cov} of ${U.num(basis)} vehicles`) + ` · ${r.length} shown`;
   });
   dash.draw('satable', tb => {
     const r = list(); if (!r) { tb.replaceChildren(); return; }
