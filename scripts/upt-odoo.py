@@ -105,11 +105,12 @@ for q in raw['stock']:
     w = where(q['loc'])
     if w == 'Mxus': at_mxus[q['sku']] += q['qty']
     else: at_sup[q['sku']] += q['qty']; sup_loc[q['sku']][w] += q['qty']
-on_order = collections.defaultdict(float); eta = {}
+on_order = collections.defaultdict(float); eta = {}; po_of = collections.defaultdict(set)
 for l in raw['pol']:
     rem = l['qty'] - l['received']
     if rem > 0:
         on_order[l['sku']] += rem
+        po_of[l['sku']].add(l['po'])
         if l['date'] and (l['sku'] not in eta or l['date'] < eta[l['sku']]): eta[l['sku']] = l['date']
 mo_open = collections.defaultdict(float); produced = collections.defaultdict(float); planned = collections.defaultdict(float); starts = []
 for m in raw['mos']:
@@ -172,7 +173,7 @@ for it in raw['items']:
     if it['kind'] != 'Part': continue
     s = it['sku']; loc = sup_loc[s].most_common(1)[0][0] if sup_loc[s] else ''
     pr.append(dict(sku=s, part=it['name'], vendor=it['vendor'] or '—', drawing=it['drawing'], used_in=', '.join(sorted(usedp[s])),
-                   need=r1(gross[s]), at_mxus=r1(at_mxus[s]), at_supplier=r1(at_sup[s]), supplier_location=loc, on_order=r1(on_order[s]),
+                   need=r1(gross[s]), at_mxus=r1(at_mxus[s]), at_supplier=r1(at_sup[s]), supplier_location=loc, on_order=r1(on_order[s]), eta=eta.get(s, ''), po=', '.join(sorted(po_of[s])),
                    lead_days=it['lead_days'] if it['lead_days'] is not None else 60, need_by=need_by))
 plan = [dict(vehicle=vname(v['sku']), sku=v['sku'], planned=r1(planned[v['sku']]), built=r1(produced[v['sku']])) for v in veh]
 order = ['ATV', 'Golf Cart', 'Mobile Display', 'Quadricycle', 'Dump Transporter']
