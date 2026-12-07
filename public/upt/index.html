@@ -178,6 +178,15 @@
       <thead><tr><th data-field="part">Part</th><th class="n" data-field="n200">200 vehicles</th><th class="n" data-field="n500">500 vehicles</th><th class="n" data-field="n1000">1,000 vehicles</th></tr></thead>
       <tbody data-draw="cd_nettable"></tbody></table></div>
 
+    <h3 class="u-sub2" id="cd-all-h">All moulds: how the saving per ATV is worked out</h3>
+    <p class="u-desc">Every mould with a cast-vs-CNC (or today's) price, in three steps. <b>1. Saving per ATV</b> = (CNC or today's price − cast price) × pieces per ATV. The mould cost is <b>not</b> in this number: it is what each vehicle saves once the mould is paid. <b>2. Mould per ATV</b> = mould cost ÷ vehicles built. <b>3. Net saving per ATV</b> = saving per ATV − mould per ATV. <b>Break-even</b> = mould cost ÷ saving per ATV: below it, CNC or welding is cheaper; above it, casting is. Pick the volume to see the net change.</p>
+    <div class="u-ctrls"><select class="dash-select" aria-label="Vehicles built" id="cdvol"><option value="50">50 vehicles</option><option value="100">100 vehicles</option><option value="200">200 vehicles</option><option value="500">500 vehicles</option><option value="1000">1,000 vehicles</option></select></div>
+    <p class="u-take" data-draw="cd_alltake" data-source="all_moulds">—</p>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-all" data-source="all_moulds" data-row-key="id">
+      <thead><tr><th>Part</th><th>Price basis</th><th class="n">Pieces / ATV</th><th class="n">CNC or today (each)</th><th class="n">Cast (each)</th><th class="n">1. Saving / ATV (no mould)</th><th>How</th><th class="n">Mould</th><th class="n">2. Mould ÷ vehicles</th><th class="n">3. Net / ATV</th><th class="n">Break-even (vehicles)</th><th>Source and note</th></tr></thead>
+      <tbody data-draw="cd_alltable"></tbody></table></div>
+    <p class="u-sub">Not counted: tooling that has no CNC alternative or was only quoted cast (rotor, motor covers, rim, C-channel and rail nuts, Suzhou extrusion dies, ABS fender vacuum moulds, hatch gasket, EPP moulds). Those are needed either way.</p>
+
     <h3 class="u-sub2" id="cd-mould-h">The 10 moulds we already own: order 200 at once, or pay set-up per batch?</h3>
     <p class="u-desc">Starway prices moulded parts (UCA, LCA, knuckles, rotor, motor covers, rim, C-channel and rail nuts) for 200 vehicles in one run. Below 200 it charges $303 set-up per mould per batch (Marina, 7 Dec). Moulded parts are worth <span data-draw="cd_mv" data-source="atv_summary" data-field="moulded_value_per_atv" data-row="0">—</span> per ATV; “bought ahead” is what is paid before the first 50 vehicles need it.</p>
     <div class="u-tbl-wrap"><table class="u-tbl" id="cd-mould" data-source="mould_batches" data-row-key="batch">

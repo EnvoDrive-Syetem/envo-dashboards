@@ -3,9 +3,9 @@
 window.dash = (function () {
   const BASE = '../data/upt/';
   const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot', 'vendor_prod',
-    'atv_summary', 'atv_by_vendor', 'casting_options', 'mould_batches', 'others_top'];
+    'atv_summary', 'atv_by_vendor', 'casting_options', 'mould_batches', 'others_top', 'all_moulds'];
   // Cost-down snapshot files live next to the page (../upt/cd_<name>.json), not in the hourly Odoo data folder.
-  const EXTRA = {atv_summary: 1, atv_by_vendor: 1, casting_options: 1, mould_batches: 1, others_top: 1};
+  const EXTRA = {atv_summary: 1, atv_by_vendor: 1, casting_options: 1, mould_batches: 1, others_top: 1, all_moulds: 1};
   const store = {}, calcs = {}, draws = {}; let cache = {};
   let pending = null;
   const schedule = () => { if (pending) return; pending = requestAnimationFrame(() => { pending = null; runAll(); }); };

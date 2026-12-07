@@ -86,4 +86,35 @@
   tbl('cd_mouldtable', 'mould_batches', r => [r.label, {n: r.batches_for_200}, {n: m0(r.setup_total)}, {n: m2(r.setup_per_vehicle)}, {n: m0(r.ahead_cash)}]);
   tbl('cd_vendtable', 'atv_by_vendor', r => [r.vendor, r.scope, {n: m2(r.current)}, {n: m2(r.with_casting)}]);
   tbl('cd_toptable', 'others_top', r => [r.part, r.vendor, {sku: r.sku}, {n: d3.format(',~r')(r.qty)}, {n: m2(r.unit_cost)}, {n: m2(r.per_atv)}, r.note || '']);
+
+  // All moulds: saving per ATV (unit prices only), mould ÷ vehicles, net per ATV, break-even. Volume picker #cdvol.
+  U.state.cdvol = 200;
+  const AMG = [['Ordered', 'Already ordered'], ['Recommended', 'New: recommended'], ['Not worth it at 200', 'New: not worth it at 200']];
+  const amCalc = () => {
+    const rows = S('all_moulds'); if (!rows) return null; const V = U.state.cdvol || 200;
+    const R = rows.map(r => { const sv = (n0(r.cnc_unit) - n0(r.cast_unit)) * n0(r.qty_per_atv), m = n0(r.mould_cost); return {...r, sv, m, mp: m / V, net: sv - m / V, be: sv > 0 ? Math.ceil(m / sv) : null}; });
+    const tot = (label, rs) => { const sv = d3.sum(rs, r => r.sv), m = d3.sum(rs, r => r.m); return {label, rs, sv, m, mp: m / V, net: sv - m / V, be: sv > 0 ? Math.ceil(m / sv) : null}; };
+    const G = AMG.map(([k, label]) => tot(label, R.filter(r => r.status === k)));
+    return {V, R, G, plan: tot('Plan: ordered + recommended', R.filter(r => r.status !== 'Not worth it at 200')), all: tot('Every mould above', R)};
+  };
+  document.querySelectorAll('#cdvol').forEach(s => { s.value = '200'; s.addEventListener('change', () => { U.state.cdvol = +s.value; dash.draw('cd_alltable'); dash.draw('cd_alltake'); }); });
+  dash.draw('cd_alltake', el => {
+    const a = amCalc(); if (!a) { el.textContent = '—'; return; } const p = a.plan;
+    el.textContent = `At ${d3.format(',')(a.V)} vehicles, the ordered moulds plus the recommended new ones save ${m2(p.sv)} per ATV on unit price (no mould cost), cost ${m0(p.m)} in moulds (${m0(p.m)} ÷ ${d3.format(',')(a.V)} = ${m2(p.mp)} per ATV), so the net saving is ${m2(p.sv)} − ${m2(p.mp)} = ${m2(p.net)} per ATV, ${m0(p.net * a.V)} in total. They pay back after ${p.be} vehicles.`;
+  });
+  dash.draw('cd_alltable', tb => {
+    const a = amCalc(); if (!a) { tb.replaceChildren(); if (dash.data('all_moulds').status === 'error') { const td = tb.insertRow().insertCell(); td.colSpan = 12; td.className = 'u-err'; td.textContent = 'Mould data failed to load.'; } return; }
+    const V = d3.format(',')(a.V), out = [];
+    const tr = (cells, cls) => { const r = document.createElement('tr'); if (cls) r.className = cls; cells.forEach(c => { const td = r.insertCell(); if (c && typeof c === 'object') { if (c.pill) { const s = document.createElement('span'); s.className = 'u-pill u-st-' + c.pill.replace(/ /g, '-'); s.textContent = c.pill; td.appendChild(s); } else { td.textContent = c.t; if (c.n) td.className = 'n'; if (c.neg) td.style.color = 'var(--bad)'; if (c.span) td.colSpan = c.span; } } else td.textContent = c == null ? '' : c; }); if (cls === 'u-tot' || cls === 'u-grp') r.style.fontWeight = '600'; if (r.cells.length === 12) { r.cells[6].style.whiteSpace = 'nowrap'; r.cells[11].style.minWidth = '320px'; r.cells[11].style.fontSize = '12px'; } out.push(r); };
+    const num = (v, f) => ({t: f(v), n: 1, neg: v < 0});
+    const totRow = t => tr([t.label, '', '', '', '', num(t.sv, m2), '', {t: m0(t.m), n: 1}, {t: m2(t.mp), n: 1}, num(t.net, m2), {t: t.be == null ? 'never' : d3.format(',')(t.be), n: 1}, `${m0(t.net * a.V)} over ${V} vehicles`], 'u-tot');
+    a.G.forEach(g => {
+      tr([{t: g.label, span: 12}], 'u-grp');
+      g.rs.forEach(r => tr([r.part, {pill: r.basis === 'Estimate' || /estimated/.test(r.basis) ? 'Estimate' : 'Starway quote'}, {t: d3.format(',~r')(r.qty_per_atv), n: 1}, {t: m2(r.cnc_unit), n: 1}, {t: m2(r.cast_unit), n: 1}, num(r.sv, m2),
+        `(${m2(r.cnc_unit)} − ${m2(r.cast_unit)}) × ${r.qty_per_atv}`, {t: m0(r.m), n: 1}, {t: m2(r.mp), n: 1}, num(r.net, m2), {t: r.be == null ? 'never' : d3.format(',')(r.be), n: 1}, r.basis + '. ' + r.note]));
+      totRow({...g, label: 'Subtotal'});
+    });
+    totRow(a.plan); totRow(a.all);
+    tb.replaceChildren(...out);
+  });
 })();
