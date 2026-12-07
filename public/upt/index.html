@@ -33,6 +33,7 @@
     <button role="tab" data-tab="tab-bom" aria-selected="false">BOM &amp; drawings</button>
     <button role="tab" data-tab="tab-inventory" aria-selected="false">Inventory</button>
     <button role="tab" data-tab="tab-vprod" aria-selected="false">Vendor production</button>
+    <button role="tab" data-tab="tab-cost" aria-selected="false">Cost-down</button>
   </nav>
 
   <section class="u-tiles" id="kpis">
@@ -149,6 +150,50 @@
     <p class="u-sub" data-draw="bomcount">—</p>
   </section>
 
+  <section class="u-sec u-card u-view" role="tabpanel" id="p-cost" hidden>
+    <div class="u-panelhead"><div><h2>Cost-down: casting, moulds and the ATV goal</h2><p class="u-desc">Snapshot of 7 Dec 2026 (not refreshed hourly like the other tabs). ATV cost per vehicle from the Odoo BOM (Starway at the agreed $2,000 prices), against the goal of $3,500, or $4,000 at worst, with the Starway scope left as it is. Casting figures come from Starway’s moulding quotes (Jul–Aug 2026); rows marked Estimate have no quote yet.</p></div></div>
+    <p class="u-take" id="cd-take">The ATV costs <b data-draw="cd_total" data-source="atv_summary" data-field="total" data-row="0">—</b> today: Starway <span data-draw="cd_sw" data-source="atv_summary" data-field="starway" data-row="0">—</span> and other vendors <span data-draw="cd_ot" data-source="atv_summary" data-field="others" data-row="0">—</span>. With Starway unchanged, the other vendors must come down to <b data-draw="cd_ot35" data-source="atv_summary" data-field="others_max_for_3500" data-row="0">—</b> for $3,500 (a cut of <b data-draw="cd_cut35" data-source="atv_summary" data-field="cut_needed_3500" data-row="0">—</b>) or <b data-draw="cd_ot40" data-source="atv_summary" data-field="others_max_for_4000" data-row="0">—</b> for $4,000 (a cut of <b data-draw="cd_cut40" data-source="atv_summary" data-field="cut_needed_4000" data-row="0">—</b>). Casting the parts whose mould pays back within 200 vehicles saves about <b data-draw="cd_cast" data-source="atv_summary" data-field="casting_saving_200" data-row="0">—</b> per ATV over the first 200 vehicles, so casting helps but cannot close the gap alone.</p>
+    <div class="u-tiles" id="cd-tiles">
+      <div class="u-card u-tile u-static"><span class="u-lab">ATV cost today</span><span class="u-big" data-draw="t_cd_total" data-source="atv_summary" data-field="total" data-row="0">—</span><span class="u-note">Odoo BOM, per vehicle</span></div>
+      <div class="u-card u-tile u-static"><span class="u-lab">Other vendors today</span><span class="u-big" data-draw="t_cd_ot" data-source="atv_summary" data-field="others" data-row="0">—</span><span class="u-note">Everything except Starway</span></div>
+      <div class="u-card u-tile u-static is-bad"><span class="u-lab">Cut needed for $3,500</span><span class="u-big" data-draw="t_cd_cut" data-source="atv_summary" data-field="cut_needed_3500" data-row="0">—</span><span class="u-note">From the other vendors</span></div>
+      <div class="u-card u-tile u-static is-warn"><span class="u-lab">Cut needed for $4,000</span><span class="u-big" data-draw="t_cd_cut4" data-source="atv_summary" data-field="cut_needed_4000" data-row="0">—</span><span class="u-note">From the other vendors</span></div>
+      <div class="u-card u-tile u-static"><span class="u-lab">Casting saving, first 200</span><span class="u-big" data-draw="t_cd_cast" data-source="atv_summary" data-field="casting_saving_200" data-row="0">—</span><span class="u-note">Per ATV, moulds paid from it</span></div>
+    </div>
+
+    <h3 class="u-sub2" id="cd-scen-h">ATV cost per vehicle, compared like for like</h3>
+    <div class="u-legend" id="cd-scen-legend"><span><i data-cd="0"></i>Starway</span><span><i data-cd="1"></i>Other vendors</span></div>
+    <div class="u-chart" id="cd-scen" data-draw="cd_scen" data-source="atv_scenarios"></div>
+    <p class="u-sub" id="cd-mxus">All prices exclude VAT: the 13% VAT Mxus pays Starway is refunded. Bought through Mxus, $2,000 of Starway parts becomes <b data-draw="cd_mxus" data-source="atv_summary" data-field="starway_via_mxus" data-row="0">—</b> per ATV with Mxus’s 25% management fee (charged on the VAT-inclusive $2,260, Marina 7 Dec), which is not in these totals.</p>
+
+    <h3 class="u-sub2" id="cd-be-h">Casting instead of machining or welding: when does the mould pay back?</h3>
+    <p class="u-desc">Cumulative net saving = saving per ATV × vehicles built − mould cost. A line crosses zero at its break-even volume. Dashed lines are estimates until Starway quotes them.</p>
+    <div class="u-legend" data-draw="cd_belegend" data-source="casting_options"></div>
+    <div class="u-chart" id="cd-be" data-draw="cd_be" data-source="casting_options"></div>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-cast" data-source="casting_options" data-row-key="id">
+      <thead><tr><th data-field="part">Part</th><th data-field="basis">Basis</th><th data-field="process">Process</th><th class="n" data-field="qty_per_atv">Per ATV</th><th class="n" data-field="current_unit">Today (each)</th><th class="n" data-field="cast_unit">Cast (each)</th><th class="n" data-field="saving_per_atv">Saving / ATV</th><th class="n" data-field="mould_cost">Mould</th><th class="n" data-field="breakeven_vehicles">Break-even (vehicles)</th><th data-field="note">Source and assumptions</th></tr></thead>
+      <tbody data-draw="cd_casttable"></tbody></table></div>
+    <h3 class="u-sub2" id="cd-net-h">Net saving per ATV after paying the mould</h3>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-net" data-source="casting_net" data-row-key="id">
+      <thead><tr><th data-field="part">Part</th><th class="n" data-field="n200">200 vehicles</th><th class="n" data-field="n500">500 vehicles</th><th class="n" data-field="n1000">1,000 vehicles</th></tr></thead>
+      <tbody data-draw="cd_nettable"></tbody></table></div>
+
+    <h3 class="u-sub2" id="cd-mould-h">The 10 moulds we already own: order 200 at once, or pay set-up per batch?</h3>
+    <p class="u-desc">Starway prices moulded parts (UCA, LCA, knuckles, rotor, motor covers, rim, C-channel and rail nuts) for 200 vehicles in one run. Below 200 it charges $303 set-up per mould per batch (Marina, 7 Dec). Moulded parts are worth <span data-draw="cd_mv" data-source="atv_summary" data-field="moulded_value_per_atv" data-row="0">—</span> per ATV; “bought ahead” is what is paid before the first 50 vehicles need it.</p>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-mould" data-source="mould_batches" data-row-key="batch">
+      <thead><tr><th data-field="label">Batch size</th><th class="n" data-field="batches_for_200">Batches for 200</th><th class="n" data-field="setup_total">Set-up fees</th><th class="n" data-field="setup_per_vehicle">Per vehicle</th><th class="n" data-field="ahead_cash">Moulded parts bought ahead</th></tr></thead>
+      <tbody data-draw="cd_mouldtable"></tbody></table></div>
+
+    <h3 class="u-sub2" id="cd-vend-h">ATV cost by vendor</h3>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-vend" data-source="atv_by_vendor" data-row-key="vendor">
+      <thead><tr><th data-field="vendor">Vendor</th><th data-field="scope">Scope</th><th class="n" data-field="current">Today / ATV</th><th class="n" data-field="with_casting">With casting (first 200)</th></tr></thead>
+      <tbody data-draw="cd_vendtable"></tbody></table></div>
+    <h3 class="u-sub2" id="cd-top-h">Biggest other-vendor costs per ATV: where the cut has to come from</h3>
+    <div class="u-tbl-wrap"><table class="u-tbl" id="cd-top" data-source="others_top" data-row-key="sku">
+      <thead><tr><th data-field="part">Part</th><th data-field="vendor">Vendor</th><th data-field="sku">SKU</th><th class="n" data-field="qty">Qty / ATV</th><th class="n" data-field="unit_cost">Unit cost</th><th class="n" data-field="per_atv">Per ATV</th><th data-field="note">Price basis / lever</th></tr></thead>
+      <tbody data-draw="cd_toptable"></tbody></table></div>
+  </section>
+
   <section class="u-sec u-card" id="plan">
     <h2>Build plan by vehicle type</h2>
     <p class="u-desc">Planned vehicles vs. what the stock at Mxus covers today.</p>
@@ -176,5 +221,6 @@
 </div>
 </div>
 <script src="upt.js"></script>
+<script src="costdown.js"></script>
 </body>
 </html>

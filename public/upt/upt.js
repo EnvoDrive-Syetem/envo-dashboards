@@ -2,14 +2,17 @@
 // Small stand-in for the Claude dashboard runtime: loads the data files the GitHub job writes and redraws on change.
 window.dash = (function () {
   const BASE = '../data/upt/';
-  const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot', 'vendor_prod'];
+  const FILES = ['subassemblies', 'vehicle_bom', 'plan_mix', 'parts', 'pos', 'bom_items', 'bom_lines', 'snapshot', 'vendor_prod',
+    'atv_summary', 'atv_by_vendor', 'casting_options', 'mould_batches', 'others_top'];
+  // Cost-down snapshot files live next to the page (../upt/cd_<name>.json), not in the hourly Odoo data folder.
+  const EXTRA = {atv_summary: 1, atv_by_vendor: 1, casting_options: 1, mould_batches: 1, others_top: 1};
   const store = {}, calcs = {}, draws = {}; let cache = {};
   let pending = null;
   const schedule = () => { if (pending) return; pending = requestAnimationFrame(() => { pending = null; runAll(); }); };
   const changed = () => { cache = {}; schedule(); };
   FILES.forEach(f => {
     store[f] = {status: 'loading', data: []};
-    fetch(BASE + f + '.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    fetch(EXTRA[f] ? '../upt/cd_' + f + '.json' : BASE + f + '.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(j => { store[f] = {status: 'ok', data: j.rows || [], meta: j.meta}; changed(); })
       .catch(() => { store[f] = {status: 'error', data: [], message: 'Could not load ' + f}; changed(); });
   });
@@ -99,7 +102,7 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
   }
   tiles().forEach(t => t.addEventListener('click', () => open(t)));
   U.openPanel = id => open(id);
-  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod']};
+  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod'], 'tab-cost': ['p-cost']};
   function showTab(id, push) {
     if (!VIEWS[id]) id = 'tab-overview';
     if (document.querySelector('.u-panel:not([hidden])')) open(null);

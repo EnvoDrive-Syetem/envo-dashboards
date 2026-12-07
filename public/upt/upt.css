@@ -165,3 +165,11 @@ details.u-defs li { margin: 4px 0; }
 .u-thumb { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; border: 1px solid var(--line); vertical-align: middle; margin-right: 8px; transition: transform .12s ease; position: relative; z-index: 1; }
 .u-thumb:hover { transform: scale(4.5); z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 .u-imgcell { white-space: nowrap; }
+
+.u-wrap .u-tile.u-static { cursor: default; }
+.u-wrap .u-tile.u-static:hover { transform: none; box-shadow: var(--shadow); border-color: var(--line); }
+.u-wrap #cd-tiles { margin-top: 14px; }
+.u-wrap .u-st-Starway-quote { color: var(--ok); background: var(--soft-ok); }
+.u-wrap .u-st-Estimate { color: var(--warn); background: var(--soft-warn); }
+.u-wrap #cd-cast td:last-child, .u-wrap #cd-top td:last-child { min-width: 260px; color: var(--fg-muted); font-size: 12.5px; }
+.u-wrap .u-chart .ax-x text, .u-wrap .u-chart .ax-y text { font-size: 11.5px; }
