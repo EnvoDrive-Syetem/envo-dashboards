@@ -159,8 +159,9 @@ export function GapBars({ rows, label }: { rows: Row[]; label: string }) {
 
 // ---------- stacked horizontal bars ----------
 export type Part = { name: string; color: string };
-export function HBars({ rows, parts, label, fmt = (v: number) => String(Math.round(v)), sideNote }: {
+export function HBars({ rows, parts, label, fmt = (v: number) => String(Math.round(v)), sideNote, onPick, picked }: {
   rows: { label: string; values: number[] }[]; parts: Part[]; label: string; fmt?: (v: number) => string; sideNote?: (i: number) => string;
+  onPick?: (label: string) => void; picked?: string;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>(420);
   const [hover, setHover] = useState<number | null>(null);
@@ -176,7 +177,12 @@ export function HBars({ rows, parts, label, fmt = (v: number) => String(Math.rou
       <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
         {rows.map((r, i) => {
           let acc = 0; const cy = i * rh + rh / 2;
-          return <g key={r.label + i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+          const dim = picked && picked !== r.label;
+          return <g key={r.label + i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
+            className={onPick ? "pickable" : undefined} opacity={dim ? 0.35 : 1}
+            onClick={onPick ? () => onPick(r.label) : undefined} role={onPick ? "button" : undefined}
+            tabIndex={onPick ? 0 : undefined} aria-label={onPick ? `Show ${r.label}` : undefined}
+            onKeyDown={onPick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r.label); } } : undefined}>
             <rect x={0} y={i * rh} width={w} height={rh} fill="transparent" />
             <text x={lw - 8} y={cy + 4} textAnchor="end">{r.label.length > 32 ? r.label.slice(0, 31) + "…" : r.label}</text>
             {r.values.map((v, j) => { const x0 = x(acc); acc += Math.max(0, v); return v > 0 ?
