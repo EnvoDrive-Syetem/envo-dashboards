@@ -175,6 +175,7 @@ details.u-defs li { margin: 4px 0; }
 .u-wrap .u-chart .ax-x text, .u-wrap .u-chart .ax-y text { font-size: 11.5px; }
 
 /* Who's making what (vendor board) */
+#vendors .u-chart { min-height: 60px; }
 .u-vbsum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 4px 0 14px; }
 .u-vbstat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); min-width: 0; }
 .u-vbbig { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
