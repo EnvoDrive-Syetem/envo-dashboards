@@ -4,7 +4,7 @@ import { Shell } from "@/components/ui";
 
 // Marketing lives in the marketing team's own "Weekly Marketing Report" on claude.ai,
 // so whatever they publish there is what people see. This page just forwards to it.
-const REPORT = "https://claude.ai/artifact/H5eKMCj8Tx3cNa2wzefHyL";
+const REPORT = "https://claude.ai/artifact/1mX94ETgboeq5ufnrPtXr4";
 
 export default function MarketingPage() {
   useEffect(() => { window.location.replace(REPORT); }, []);
