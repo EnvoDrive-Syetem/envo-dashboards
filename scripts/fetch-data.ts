@@ -8,6 +8,7 @@ import { PARAM_RULES, fillSql } from "../lib/params.ts";
 import { presets } from "../lib/datakey.ts";
 import { query, parseCsv } from "../lib/zoho.ts";
 import { EP_BASE_SQL, EP_BASE_WEEK_SQL, epPeople, epWeek, epBoard, epOptions } from "../lib/epDerive.ts";
+import { connectProductivity } from "../lib/connect.ts";
 
 const FIXTURES = process.argv.includes("--fixtures");
 // A commit whose message contains [skip data] republishes the site with the numbers
@@ -59,11 +60,13 @@ function combos(id: string): Record<string, string>[] {
   throw new Error(`No combinations defined for ${id}`);
 }
 
-// Productivity: two reads of "EP Card Metrics", then every employee and board view
-// is worked out here (lib/epDerive.ts) instead of one slow Zoho query per view.
+// Productivity: the cards come from Zoho Connect (lib/connect.ts) or, without a Connect
+// token, from two reads of "EP Card Metrics"; every employee and board view is then
+// worked out here (lib/epDerive.ts) instead of one slow Zoho query per view.
 const EP_IDS = ["ep_people", "ep_week", "ep_board", "ep_options"];
 const DERIVED = !FIXTURES && !QUICK;
 let ep: { base: Record<string, unknown>[]; weeks: Record<string, unknown>[] } | null = null;
+let epSource: Record<string, unknown> | null = null;
 let limitHit = false, limitSince = 0;
 
 // Ask Zoho, retrying when it is busy, slow or briefly over its per-minute call limit.
@@ -88,13 +91,27 @@ async function ask(id: string, sql: string) {
   let rows;
   if (FIXTURES) rows = parseCsv(fs.readFileSync(new URL("../lib/fixtures/ep_options.csv", import.meta.url), "utf8")).rows;
   else if (DERIVED) {
-    try {
+    // First choice: read the cards straight from Zoho Connect (live, no upload needed).
+    if (process.env.ZOHO_CONNECT_REFRESH_TOKEN) {
+      try {
+        const c = await connectProductivity();
+        ep = { base: c.base, weeks: c.weeks };
+        epSource = { from: "Zoho Connect", cards: c.cards, boards: c.boards, missingBoards: c.missing };
+        console.log(`productivity: ${c.cards} cards read from Zoho Connect (${c.calls} calls)`);
+        if (c.missing.length) console.error(`WARNING productivity boards not visible to the Connect token: ${c.missing.join(", ")}`);
+      } catch (e) {
+        console.error(`FAILED reading Zoho Connect: ${(e as Error).message} (trying Zoho Analytics instead)`);
+      }
+    }
+    // Otherwise: the uploaded "EP Card Metrics" table in Zoho Analytics.
+    if (!ep) try {
       const [base, weeks] = await Promise.all([ask("ep_base", EP_BASE_SQL), ask("ep_base_week", EP_BASE_WEEK_SQL)]);
       ep = { base, weeks };
-      rows = epOptions(base);
+      epSource = { from: "Zoho Analytics (EP Card Metrics)" };
     } catch (e) {
       console.error(`FAILED productivity base tables: ${(e as Error).message} (keeping the previous productivity numbers)`);
     }
+    if (ep) rows = epOptions(ep.base as never);
   }
   if (!rows) rows = JSON.parse((await previous(`${dataKey("ep_options", {})}.json`)) || '{"rows":[]}').rows;
   names = rows.map((r: Record<string, unknown>) => ({ Kind: String(r.Kind), Name: String(r.Name) }));
@@ -162,7 +179,7 @@ if (DERIVED) {
       if (kept) { fs.writeFileSync(new URL(name, OUT), kept); reused++; }
     }
   }
-  console.log(ep ? "productivity: all views worked out from 2 Zoho reads" : "productivity: kept the previous numbers");
+  console.log(ep ? `productivity: all views worked out from ${epSource?.from}` : "productivity: kept the previous numbers");
 }
 
 await Promise.all([lane(), lane(), lane()]); // 3 at a time: Zoho allows 5 exports at once per organization; API calls are paced in lib/zoho.ts
@@ -178,7 +195,7 @@ console.log(`done: ${ok} written, ${failed} failed (${reused} kept from the prev
   }
   fs.writeFileSync(new URL("_health.json", OUT), JSON.stringify({
     runAt: fetchedAt, finishedAt: new Date().toISOString(), quick: QUICK, written: ok, failed, kept: reused,
-    productivity: DERIVED ? (ep ? "fresh" : "kept previous") : "not refreshed", files,
+    productivity: DERIVED ? (ep ? "fresh" : "kept previous") : "not refreshed", productivitySource: epSource, files,
   }));
 }
 if (ok + reused === 0) process.exit(1);
