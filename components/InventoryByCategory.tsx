@@ -1,9 +1,9 @@
 "use client";
 // Inventory by category: units (and value) of finished products per category,
-// with warehouse and category filters. Picking a category (bar, row or filter)
-// opens its SKU breakdown: each SKU's condition (new, demo...), where it sits
-// and how much of it is free to sell.
-import { useMemo, useState } from "react";
+// with warehouse, category and condition filters. Clicking a category row in the
+// table opens its breakdown right there: by warehouse, and by SKU (white, black,
+// utility, demo...). Clicking a category bar opens the same row and scrolls to it.
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Panel, Select, Tile } from "./ui";
 import { HBars, Legend, ChartState, type Part } from "./charts";
 import { money, int } from "@/lib/format";
@@ -27,6 +27,17 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
   const [wh, setWh] = useState("");
   const [cat, setCat] = useState("");
   const [cond, setCond] = useState("");
+  const [open, setOpen] = useState<string[]>([]);
+  const [scrollTo, setScrollTo] = useState("");
+  const toggleOpen = (c: string) => setOpen((o) => (o.includes(c) ? o.filter((x) => x !== c) : [...o, c]));
+  // A bar click opens that category in the table and brings it into view.
+  const showInTable = (c: string) => { setOpen((o) => (o.includes(c) ? o : [...o, c])); setScrollTo(c); };
+  useEffect(() => {
+    if (!scrollTo) return;
+    const el = document.getElementById("inv-row-" + encodeURIComponent(scrollTo));
+    if (el) el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: no-preference)").matches ? "smooth" : "auto", block: "start" });
+    setScrollTo("");
+  }, [scrollTo]);
 
   const warehouses = useMemo(() => [...new Set(all.map((x) => x.warehouse))].sort(), [all]);
   const inWh = all.filter((x) => (!wh || x.warehouse === wh) && (!cond || x.condition === cond));
@@ -36,21 +47,16 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
   const sel = inWh.filter((x) => !cat || x.category === cat);
   const t = totals(sel);
   const demo = totals(sel.filter((x) => x.condition !== "New")).onHand;
-  const pick = (c: string) => setCat((cur) => (cur === c ? "" : c));
 
   const byWh = [...groupBy(all.filter((x) => (!cat || x.category === cat) && (!cond || x.condition === cond)), (x) => x.warehouse)]
     .map(([w, xs]) => ({ w, xs, onHand: totals(xs).onHand })).filter((g) => g.onHand > 0).sort((a, b) => b.onHand - a.onHand);
 
-  // SKU breakdown of the picked category
-  const skus = cat ? [...groupBy(sel, (x) => x.itemId)].map(([, xs]) => ({ x: xs[0], xs, t: totals(xs) }))
-    .filter((s) => s.t.onHand !== 0 || s.t.incoming !== 0 || s.t.committed !== 0).sort((a, b) => b.t.onHand - a.t.onHand) : [];
   const conds = CONDITIONS.filter((c) => inWh.some((x) => x.condition === c));
   const catRows = byCat.filter((g) => g.t.onHand > 0);
-  const skuRows = skus.filter((s) => s.t.onHand > 0 || s.t.committed > 0);
 
   return (
     <Panel id="inventory" title="Inventory by category: units and value"
-      sub="Finished products in Zoho Inventory, per SKU and warehouse. Click a category bar or row to see its SKUs (new, demo, utility and so on).">
+      sub="Finished products in Zoho Inventory, per SKU and warehouse. Click a category in the chart or the table to see it by warehouse and by SKU (new, demo, utility and so on).">
       <div className="filters">
         <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
         <Select label="Category" value={cat} onChange={setCat} options={[{ value: "", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
@@ -68,11 +74,11 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
         </div>
 
         <div className="grid2">
-          <Panel title="Units on hand by category" sub="Split by condition. Click a bar to open its SKUs.">
+          <Panel title="Units on hand by category" sub="Split by condition. Click a bar to see that category in the table below.">
             <Legend items={conds.map((c) => ({ name: c, color: COND_COLOR[c] }))} />
-            <HBars label="Units on hand by category, split by condition" onPick={pick} picked={cat || undefined}
+            <HBars label="Units on hand by category, split by condition" onPick={showInTable} picked={cat || undefined}
               parts={conds.map((c) => ({ name: c, color: COND_COLOR[c] }))} fmt={int}
-              sideNote={(i) => `${int(catRows[i].t.onHand)} · ${money(catRows[i].t.value)}`}
+              sideNote={(i) => `${int(catRows[i].t.onHand)} on hand · ${int(catRows[i].t.available)} available`}
               rows={catRows.map((g) => ({ label: g.c, values: conds.map((c) => totals(g.xs.filter((x) => x.condition === c)).onHand) }))} />
           </Panel>
           <Panel title={cat ? `Where the ${cat} units are` : "Units on hand by warehouse"} sub="Available for sale vs committed to open orders. Click a bar to filter by that warehouse.">
@@ -83,34 +89,18 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
           </Panel>
         </div>
 
-        {cat && <section className="panel" id="inventory-skus">
-          <div className="panel-head"><h2>{cat}: every SKU{wh ? ` in ${short(wh)}` : ""}</h2>
-            <button type="button" className="inv-pick" onClick={() => setCat("")}>Back to all categories</button></div>
-          <p className="sub">{int(t.onHand)} units on hand in {skus.length} SKUs. Bars show what is free to sell and what is held for orders.</p>
-          <Legend items={SPLIT} />
-          <HBars label={`${cat} units on hand by SKU, available vs committed`} parts={SPLIT} fmt={int}
-            sideNote={(i) => int(skuRows[i].t.onHand) + (skuRows[i].t.available < 0 ? ` (${int(-skuRows[i].t.available)} short)` : "")}
-            rows={skuRows.map((s) => ({ label: s.x.item, values: split(s.xs) }))} />
-          <div className="scroll"><table className="table">
-            <thead><tr><th>SKU</th><th>Condition</th><th>Where</th><th className="num">On hand</th><th className="num">Committed</th><th className="num">Available</th><th className="num">Incoming</th><th className="num">Value</th></tr></thead>
-            <tbody>{skus.map((s) => <tr key={s.x.itemId}>
-              <td><a href={ZOHO_ITEM + s.x.itemId} target="_blank" rel="noopener noreferrer">{s.x.item}</a><div className="wh">{s.x.sku}</div></td>
-              <td><span className={`pill ${s.x.condition === "New" ? "new" : s.x.condition === "Demo" ? "demo" : "other"}`}>{s.x.condition}</span></td>
-              <td className="wh">{s.xs.filter((x) => x.onHand !== 0).sort((a, b) => b.onHand - a.onHand).map((x) => `${short(x.warehouse)} ${int(x.onHand)}`).join(" · ") || "—"}</td>
-              <td className="num">{int(s.t.onHand)}</td><td className="num">{int(s.t.committed)}</td>
-              <td className={`num${s.t.available < 0 ? " neg" : ""}`}>{int(s.t.available)}</td>
-              <td className="num">{int(s.t.incoming)}</td><td className="num">{money(s.t.value)}</td></tr>)}</tbody>
-          </table></div>
-        </section>}
 
         <div className="scroll"><table className="table">
           <thead><tr><th>Category</th><th className="num">On hand</th><th className="num">Committed</th><th className="num">Available</th><th className="num">Incoming</th><th className="num">Demo / other</th><th className="num">SKUs</th><th className="num">Value at cost</th></tr></thead>
-          <tbody>{byCat.map((g) => <tr key={g.c} className={`clickable${g.c === cat ? " is-picked" : ""}`} onClick={() => pick(g.c)}
-            tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(g.c); } }}>
-            <td>{g.c === cat ? "▾ " : "▸ "}{g.c}</td><td className="num">{int(g.t.onHand)}</td><td className="num">{int(g.t.committed)}</td>
-            <td className={`num${g.t.available < 0 ? " neg" : ""}`}>{int(g.t.available)}</td><td className="num">{int(g.t.incoming)}</td>
-            <td className="num">{int(totals(g.xs.filter((x) => x.condition !== "New")).onHand)}</td><td className="num">{int(g.t.skus)}</td>
-            <td className="num">{money(g.t.value)}</td></tr>)}
+          <tbody>{byCat.map((g) => { const isOpen = open.includes(g.c); return <Fragment key={g.c}>
+            <tr id={"inv-row-" + encodeURIComponent(g.c)} className={`clickable${isOpen ? " is-picked" : ""}`} onClick={() => toggleOpen(g.c)}
+              tabIndex={0} aria-expanded={isOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(g.c); } }}>
+              <td>{isOpen ? "▾ " : "▸ "}{g.c}</td><td className="num">{int(g.t.onHand)}</td><td className="num">{int(g.t.committed)}</td>
+              <td className={`num${g.t.available < 0 ? " neg" : ""}`}>{int(g.t.available)}</td><td className="num">{int(g.t.incoming)}</td>
+              <td className="num">{int(totals(g.xs.filter((x) => x.condition !== "New")).onHand)}</td><td className="num">{int(g.t.skus)}</td>
+              <td className="num">{money(g.t.value)}</td></tr>
+            {isOpen && <tr className="inv-detail"><td colSpan={8}><Breakdown xs={g.xs} /></td></tr>}
+          </Fragment>; })}
             {byCat.length > 1 && (() => { const a = totals(byCat.flatMap((g) => g.xs)); return <tr className="total"><td><b>Total</b></td>
               <td className="num"><b>{int(a.onHand)}</b></td><td className="num">{int(a.committed)}</td><td className="num">{int(a.available)}</td>
               <td className="num">{int(a.incoming)}</td><td className="num">{int(totals(byCat.flatMap((g) => g.xs).filter((x) => x.condition !== "New")).onHand)}</td>
@@ -120,4 +110,31 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
       </>}
     </Panel>
   );
+}
+
+// The breakdown under an opened category row: by warehouse, then by SKU.
+function Breakdown({ xs }: { xs: Stock[] }) {
+  const byWh = [...groupBy(xs, (x) => x.warehouse)].map(([w, ys]) => ({ w, t: totals(ys) }))
+    .filter((r) => r.t.onHand || r.t.committed || r.t.incoming).sort((a, b) => b.t.onHand - a.t.onHand);
+  const bySku = [...groupBy(xs, (x) => x.itemId)].map(([, ys]) => ({ x: ys[0], ys, t: totals(ys) }))
+    .filter((r) => r.t.onHand || r.t.committed || r.t.incoming).sort((a, b) => b.t.onHand - a.t.onHand);
+  return <div className="inv-break">
+    <div>
+      <h3>By warehouse</h3>
+      <table className="table"><thead><tr><th>Warehouse</th><th className="num">On hand</th><th className="num">Committed</th><th className="num">Available</th><th className="num">Incoming</th></tr></thead>
+        <tbody>{byWh.map((r) => <tr key={r.w}><td>{r.w}</td><td className="num">{int(r.t.onHand)}</td><td className="num">{int(r.t.committed)}</td>
+          <td className={`num${r.t.available < 0 ? " neg" : ""}`}>{int(r.t.available)}</td><td className="num">{int(r.t.incoming)}</td></tr>)}</tbody></table>
+    </div>
+    <div>
+      <h3>By SKU</h3>
+      <table className="table"><thead><tr><th>SKU</th><th>Condition</th><th className="num">On hand</th><th className="num">Committed</th><th className="num">Available</th><th className="num">Incoming</th><th className="num">Value</th></tr></thead>
+        <tbody>{bySku.map((r) => <tr key={r.x.itemId}>
+          <td><a href={ZOHO_ITEM + r.x.itemId} target="_blank" rel="noopener noreferrer">{r.x.item}</a>
+            <div className="wh">{r.x.sku}{r.ys.some((y) => y.onHand) ? " · " + r.ys.filter((y) => y.onHand).sort((a, b) => b.onHand - a.onHand).map((y) => `${short(y.warehouse)} ${int(y.onHand)}`).join(", ") : ""}</div></td>
+          <td><span className={`pill ${r.x.condition === "New" ? "new" : r.x.condition === "Demo" ? "demo" : "other"}`}>{r.x.condition}</span></td>
+          <td className="num">{int(r.t.onHand)}</td><td className="num">{int(r.t.committed)}</td>
+          <td className={`num${r.t.available < 0 ? " neg" : ""}`}>{int(r.t.available)}</td><td className="num">{int(r.t.incoming)}</td>
+          <td className="num">{money(r.t.value)}</td></tr>)}</tbody></table>
+    </div>
+  </div>;
 }
