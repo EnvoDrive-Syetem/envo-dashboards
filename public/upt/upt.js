@@ -102,7 +102,7 @@ document.querySelectorAll('i[data-plan]').forEach(i => { i.style.background = +i
   }
   tiles().forEach(t => t.addEventListener('click', () => open(t)));
   U.openPanel = id => open(id);
-  const VIEWS = {'tab-overview': ['kpis', 'hint', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod'], 'tab-cost': ['p-cost']};
+  const VIEWS = {'tab-overview': ['kpis', 'hint', 'vendors', 'plan', 'where', 'defs'], 'tab-bom': ['p-bom'], 'tab-inventory': ['p-held'], 'tab-vprod': ['p-vprod'], 'tab-cost': ['p-cost']};
   function showTab(id, push) {
     if (!VIEWS[id]) id = 'tab-overview';
     if (document.querySelector('.u-panel:not([hidden])')) open(null);
@@ -308,6 +308,7 @@ dash.calc('part_ready', {
     const kids = new Map(); bom_lines.forEach(l => { if (!kids.has(l.parent)) kids.set(l.parent, []); kids.get(l.parent).push(l); });
     const plan = new Map(plan_mix.map(p => [p.sku, n0(p.planned)]));
     const MO = new Map(); vendor_prod.forEach(m => { if (m.status === 'Received at Mxus') return; const o = MO.get(m.sku) || {qty: 0, produced: 0, started: 0, list: []}; o.qty += n0(m.qty); o.produced += n0(m.produced); if (m.status !== 'Planned' && m.status !== 'Draft') o.started += n0(m.qty) - n0(m.produced); o.list.push(m); MO.set(m.sku, o); });
+    const SECN = s => ({1: 'Chassis', 2: 'Suspension', 3: 'Drivetrain', 4: 'Wheels & Tires', 5: 'Drive Control', 6: 'Steering Control & Brakes', 7: 'Seating', 8: 'Lower Body Parts', 9: 'Upper Body Parts', 10: 'Accessories'})[parseInt(String(s).replace(/^SA-/, ''), 10)] || '';
     const bn = s => String(s || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
     const allocate = (sku, need) => {
       const p = P.get(sku) || {}, m = MO.get(sku) || {qty: 0, produced: 0, started: 0, list: []};
@@ -333,10 +334,10 @@ dash.calc('part_ready', {
         const it = I.get(l.child); if (!it) return; const q = mult * n0(l.qty);
         if (it.kind === 'Section') return walk(it.sku, q, '', bn(it.name));
         if (it.kind === 'Sub-assembly') { const s = S.get(it.sku); const have = s ? n0(s.at_mxus) + n0(s.assembled) + n0(s.at_supplier) + n0(s.in_production) : 0;
-          const left = Math.max(0, q * N - have) / N; return walk(it.sku, left, group || bn(it.name), sec); }
+          const left = Math.max(0, q * N - have) / N; return walk(it.sku, left, group || bn(it.name), sec || SECN(it.sku)); }
         if (it.kind !== 'Part') return;
         const g = group || (sec ? 'Loose parts in ' + sec : 'Loose parts'); const k = g + '|' + it.sku;
-        const o = lines.get(k) || {group: g, sku: it.sku, per: 0}; o.per += q; lines.set(k, o);
+        const o = lines.get(k) || {group: g, sku: it.sku, per: 0, sec}; o.per += q; lines.set(k, o);
         total.set(it.sku, (total.get(it.sku) || 0) + q * N);
       });
       walk(v.sku, 1, '', '');
@@ -344,7 +345,7 @@ dash.calc('part_ready', {
       total.forEach((need, sku) => alloc.set(sku, allocate(sku, need)));
       lines.forEach(o => {
         const {a, p, m} = alloc.get(o.sku), it = I.get(o.sku) || {}, f = o.per * N / (a.need || 1);
-        const r = {vehicle: veh, unit: 'vehicles', basis: N, planned, group: o.group, sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
+        const r = {vehicle: veh, unit: 'vehicles', basis: N, planned, group: o.group, section: o.sec || '', sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
         U.PSTAGES.forEach(([k]) => { r[k] = a[k] * f; });
         r.covers = o.per > 0 ? Math.floor(a.supply / (a.need / N) + 1e-9) : 0;
         out.push(finish(r, a, p, m));
@@ -353,7 +354,7 @@ dash.calc('part_ready', {
     // Parts ordered from the work order that are in no vehicle BOM (Odoo x_bom_ref 'WO qty N'): need = work-order quantity.
     parts.filter(p => n0(p.wo_qty) > 0).forEach(p0 => {
       const N = n0(p0.wo_qty), {a, p, m} = allocate(p0.sku, N), it = I.get(p0.sku) || {};
-      const r = {vehicle: U.EXTRAS, unit: 'sets', basis: N, planned: 0, group: it.name || p0.part, sku: p0.sku, part: it.name || p0.part, vendor: it.vendor || p0.vendor || '', drawing: it.drawing || '', per: 1, need: N};
+      const r = {vehicle: U.EXTRAS, unit: 'sets', basis: N, planned: 0, group: it.name || p0.part, section: U.EXTRAS, sku: p0.sku, part: it.name || p0.part, vendor: it.vendor || p0.vendor || '', drawing: it.drawing || '', per: 1, need: N};
       U.PSTAGES.forEach(([k]) => { r[k] = a[k]; }); r.covers = Math.floor(a.supply + 1e-9);
       out.push(finish(r, a, p, m));
     });
@@ -385,29 +386,29 @@ dash.draw('wherechart', el => {
     click: r => U.openParts(r.vehicle, r.group)});
 });
 {
-  const st = U.state; st.sagrp = ''; st.saveh = 'ATV'; st.sast = '';
+  const st = U.state; st.sagrp = ''; st.saveh = 'ATV'; st.sast = ''; st.saven = ''; st.sasec = ''; st.saex = false;
   const ORDER = {'Not ordered': 0, 'On PO': 1, 'In production': 2, 'At vendor': 3, 'At Mxus': 4};
   const f1 = v => v > 1e-9 ? U.num(Math.round(v * 10) / 10) : '';
   const list = (anyStatus) => { const d = dash.data('part_ready'); if (d.status !== 'ok' || !d.data) return null;
-    const seen = new Map(); d.data.filter(r => r.vehicle === st.saveh && (!st.sagrp || r.group === st.sagrp)).forEach(r => { if (st.sagrp) { seen.set(r.sku + '|' + r.group, r); return; }
+    const seen = new Map(); const vn = r => r.vendor && r.vendor !== '—' ? r.vendor : 'No vendor set', isx = r => r.vehicle === U.EXTRAS; d.data.filter(r => (r.vehicle === st.saveh || (st.saex && isx(r))) && (!st.sagrp || (st.sagrp === U.EXTRAS ? isx(r) : r.group === st.sagrp)) && (!st.saven || vn(r) === st.saven) && (!st.sasec || (st.sasec === U.EXTRAS ? isx(r) : r.section === st.sasec))).forEach(r => { if (st.sagrp) { seen.set(r.sku + '|' + r.group, r); return; }
       const o = seen.get(r.sku); if (o) { o.per += r.per; o.need += r.need; U.PSTAGES.forEach(([k]) => { o[k] += r[k]; }); o.group += ', ' + r.group; } else seen.set(r.sku, {...r}); });
     return Array.from(seen.values()).filter(r => anyStatus || !st.sast || r.status === st.sast).sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.group.localeCompare(b.group) || a.sku.localeCompare(b.sku)); };
   const redraw = () => ['satable', 'sasum', 'sagrpsel'].forEach(n => dash.draw(n));
-  U.openParts = (veh, group) => { st.saveh = veh; st.sagrp = group || ''; st.sast = ''; document.querySelectorAll('#sast').forEach(s => { s.value = ''; }); U.openPanel('p-sa'); redraw(); };
+  U.openParts = (veh, group, vendor, sec) => { st.saveh = veh; st.sagrp = group || ''; st.saven = vendor || ''; st.sasec = sec || ''; st.saex = !!vendor; st.sast = ''; document.querySelectorAll('#sast').forEach(s => { s.value = ''; }); U.openPanel('p-sa'); redraw(); };
   document.querySelectorAll('#sast').forEach(s => s.addEventListener('change', () => { st.sast = s.value; redraw(); }));
   dash.draw('sagrpsel', sel => {
     const d = dash.data('sa_ready'); if (d.status !== 'ok' || !d.data) return;
-    const gs = d.data.filter(r => r.vehicle === st.saveh).map(r => r.group);
+    const gs = d.data.filter(r => r.vehicle === st.saveh).map(r => r.group).concat(st.saex ? [U.EXTRAS] : []);
     const o0 = document.createElement('option'); o0.value = ''; o0.textContent = st.saveh === U.EXTRAS ? 'All work-order extras' : 'All parts of the ' + st.saveh;
     sel.replaceChildren(o0, ...gs.map(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; return o; }));
-    sel.value = st.sagrp; sel.onchange = () => { st.sagrp = sel.value; redraw(); };
+    sel.value = st.sagrp; sel.onchange = () => { st.sagrp = sel.value; st.sasec = ''; redraw(); };
   });
   dash.draw('sasum', el => {
     const r = list(); if (!r) { el.textContent = '—'; return; }
-    const all = list(true); const basis = all.length ? all[0].basis : U.BATCH;
+    const all = list(true); const own = all.filter(x => x.vehicle === st.saveh); const basis = (own[0] || all[0] || {basis: U.BATCH}).basis;
     const cnt = {}; all.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
-    const cov = all.length ? Math.min(basis, d3.min(all, x => x.covers)) : 0;
-    document.querySelectorAll('#satitle').forEach(h => { h.textContent = (st.sagrp || 'All parts') + ' · ' + st.saveh; });
+    const cov = own.length ? Math.min(basis, d3.min(own, x => x.covers)) : all.length ? Math.min(basis, d3.min(all, x => x.covers)) : 0;
+    document.querySelectorAll('#satitle').forEach(h => { h.textContent = (st.sagrp || st.sasec || 'All parts') + ' · ' + st.saveh + (st.saven ? ' · ' + st.saven : ''); });
     const ex = st.saveh === U.EXTRAS;
     el.textContent = (ex ? `${all.length} parts ordered from the work order outside the vehicle BOMs · ` : `${all.length} parts for ${U.num(basis)} vehicles${all.length && all[0].planned > 0 ? '' : ' (batch basis, no plan in Odoo yet)'} · `) + Object.keys(ORDER).filter(k => cnt[k]).map(k => `${cnt[k]} ${k.toLowerCase().replace(/po$/, "PO")}`).join(' · ') + (ex ? '' : ` · parts on hand or ordered cover ${cov} of ${U.num(basis)} vehicles`) + ` · ${r.length} shown`;
   });
@@ -686,4 +687,129 @@ dash.calc('inv_value', {
       end: r => U.short$(r.value), tip: r => [r.location, `${U.money(r.value)} in ${r.items} item${r.items === 1 ? '' : 's'}`]});
   });
 })();
+}
+// "Who's making what": vendor board on the Overview (8 Dec 2026).
+dash.calc('vendor_board', {
+  title: "Who's making what (by vendor)",
+  description: 'For each vehicle type (batch basis = plan, or 50) plus the work-order extras: every vendor, the sub-assemblies and sections it supplies, how many of its parts are fully ordered, the share of its parts at each stage, its POs (with PI numbers), PO value and expected arrival at Mxus.',
+  inputs: ['part_ready', 'pos'],
+  fn: (part_ready, pos) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const live = pos.filter(p => p.status !== 'Draft');
+    const vkey = s => String(s || '').toLowerCase().split(/[\s,(]+/)[0];
+    const poOf = v => live.filter(p => p.vendor === v || (vkey(p.vendor) && vkey(p.vendor) === vkey(v)));
+    const merge = rows => { const m = new Map(); rows.forEach(r => { const o = m.get(r.sku); if (o) { o.need += r.need; U.PSTAGES.forEach(([k]) => { o[k] += r[k]; }); } else m.set(r.sku, {...r}); }); return Array.from(m.values()); };
+    const agg = rows => { const ps = merge(rows), n = ps.length, o = {parts: n, nord: ps.filter(p => p.not_ordered < 1e-6).length};
+      U.PSTAGES.forEach(([k]) => { o[k] = n ? d3.sum(ps, p => p.need ? p[k] / p.need : 0) / n : 0; });
+      o.status = !n ? '' : o.nord === 0 && o.not_ordered > 0.999 ? 'Not ordered' : o.nord < n ? 'Partly ordered' : o.at_mxus > 0.999 ? 'At Mxus' : (o.in_prod + o.at_vendor) > 1e-6 ? 'In production' : 'On PO';
+      return o; };
+    const vehs = Array.from(new Set(part_ready.map(r => r.vehicle))).filter(v => v !== U.EXTRAS);
+    const ex = part_ready.filter(r => r.vehicle === U.EXTRAS).map(r => ({...r, group: U.EXTRAS, section: U.EXTRAS}));
+    const out = [];
+    vehs.forEach(veh => {
+      const rows = part_ready.filter(r => r.vehicle === veh).concat(ex);
+      const V = d3.group(rows, r => r.vendor && r.vendor !== '—' ? r.vendor : 'No vendor set');
+      V.forEach((vr, vendor) => {
+        const a = agg(vr), ps = poOf(vendor);
+        const groups = Array.from(d3.group(vr, r => r.group), ([g, gr]) => ({group: g, section: gr[0].section || '', vehicle: gr[0].vehicle, ...agg(gr)}))
+          .sort((x, y) => (x.group.startsWith('Loose') - y.group.startsWith('Loose')) || x.group.localeCompare(y.group));
+        const due = ps.map(p => p.expected).filter(Boolean).sort();
+        out.push({vehicle: veh, vendor, ...a, basis: vr[0].basis,
+          supplies: groups.filter(g => !g.group.startsWith('Loose')).map(g => g.group).join(', ') || 'Loose parts',
+          sections: Array.from(new Set(vr.map(r => r.section || ''))).filter(Boolean),
+          po: ps.map(p => p.po).join(', '), pi: ps.map(p => p.pi_ref).filter(Boolean).join(', '),
+          value: d3.sum(ps, p => +p.amount || 0), paid: d3.sum(ps, p => +p.paid || 0),
+          due: due.find(d => d >= today) || due[0] || '', overdue: due.length > 0 && !due.some(d => d >= today) && a.at_mxus < 0.999,
+          groups});
+      });
+    });
+    const rank = {'In production': 0, 'On PO': 1, 'Partly ordered': 2, 'At Mxus': 3, 'Not ordered': 4};
+    return out.sort((a, b) => a.vehicle.localeCompare(b.vehicle) || (b.nord > 0) - (a.nord > 0) || b.value - a.value || rank[a.status] - rank[b.status] || b.parts - a.parts || a.vendor.localeCompare(b.vendor));
+  }
+});
+{
+  const CITY = /^(Suzhou|Shenzhen|Shenhen|Hangzhou|Shanghai|Qingdao|Guangzhou|Yiwu|Sichuan|Dongguan|Ningbo)$/i;
+  U.vshort = v => { if (!v || v === 'No vendor set') return v || ''; const w = String(v).replace(/\([^)]*\)/g, ' ').replace(/[,.]/g, ' ').split(/\s+/).filter(x => x && !/^(co|ltd|inc|cp|int'l|the)$/i.test(x)); if (w.length > 1 && CITY.test(w[0])) w.shift(); return w[0] || v; };
+  const st = U.state; st.vbveh = 'ATV'; st.vbopen = new Set();
+  const rowsNow = () => { const d = dash.data('vendor_board'); return d.status === 'ok' && d.data ? d.data.filter(r => r.vehicle === st.vbveh) : null; };
+  const pct = v => Math.round(v * 100) + '%';
+  const mini = (r, w) => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', `0 0 ${w} 12`); s.setAttribute('width', w); s.setAttribute('height', 12); s.setAttribute('class', 'u-mini');
+    let x = 0; U.PSTAGES.forEach(([k, name, c]) => { const ww = r[k] * w; if (ww < 0.2) return; const re = document.createElementNS(NS, 'rect'); re.setAttribute('x', x); re.setAttribute('y', 0); re.setAttribute('width', Math.max(0, ww - (ww > 2 ? 1 : 0))); re.setAttribute('height', 12); re.setAttribute('rx', 2); re.style.fill = U.stageColor(c); const t = document.createElementNS(NS, 'title'); t.textContent = `${name}: ${pct(r[k])}`; re.appendChild(t); s.appendChild(re); x += ww; });
+    s.setAttribute('aria-label', U.PSTAGES.filter(([k]) => r[k] > 0.005).map(([k, name]) => `${name} ${pct(r[k])}`).join(', ')); s.setAttribute('role', 'img'); return s; };
+  const pill = t => { const s = document.createElement('span'); s.className = 'u-pill u-st-' + String(t).replace(/ /g, '-'); s.textContent = t; return s; };
+  const redraw = () => ['vbsum', 'vbtable', 'vbgrid'].forEach(n => dash.draw(n));
+  document.querySelectorAll('#vb-legend i[data-stage]').forEach(i => { i.style.background = U.stageColor(+i.dataset.stage); });
+  document.querySelectorAll('#vbveh').forEach(s => { s.value = st.vbveh; s.addEventListener('change', () => { st.vbveh = s.value; st.vbopen.clear(); redraw(); }); });
+  dash.draw('vbsum', el => {
+    const r = rowsNow(); if (!r) { el.replaceChildren(); return; }
+    const real = r.filter(x => x.vendor !== 'No vendor set'), ord = real.filter(x => x.nord > 0);
+    const parts = d3.sum(r, x => x.parts), op = d3.sum(r, x => x.nord);
+    const d = dash.data('pos'), live = d.status === 'ok' && d.data ? d.data.filter(p => p.status !== 'Draft') : [];
+    const today = new Date().toISOString().slice(0, 10);
+    const open = r.filter(x => x.due && x.at_mxus < 0.999).sort((a, b) => (a.due < today) - (b.due < today) || a.due.localeCompare(b.due));
+    const nx = open.find(x => x.due >= today) || open[0];
+    const items = [
+      ['Vendors ordered', `${ord.length} of ${real.length}`, ord.map(x => U.vshort(x.vendor)).join(', ') || 'none yet'],
+      ['Parts fully ordered', `${op} of ${parts}`, `for ${U.num(r[0] ? r[0].basis : U.BATCH)} ${st.vbveh}s + work-order extras`],
+      ['Value on PO', U.short$(d3.sum(live, p => +p.amount || 0)), `${live.length} PO${live.length === 1 ? '' : 's'}`],
+      ['Next delivery to Mxus', nx ? U.fd(nx.due) : '—', nx ? (nx.due < today ? `${U.vshort(nx.vendor)} · overdue, not received` : U.vshort(nx.vendor)) : 'nothing on order']];
+    el.replaceChildren(...items.map(([l, b, n]) => { const d0 = document.createElement('div'); d0.className = 'u-vbstat';
+      const a = document.createElement('span'); a.className = 'u-lab'; a.textContent = l; const bb = document.createElement('span'); bb.className = 'u-vbbig'; bb.textContent = b; const nn = document.createElement('span'); nn.className = 'u-note'; nn.textContent = n; d0.append(a, bb, nn); return d0; }));
+  });
+  dash.draw('vbtable', tb => {
+    const r = rowsNow(); if (!r) { tb.replaceChildren(); return; }
+    const trs = [];
+    r.forEach(x => {
+      const tr = document.createElement('tr'); tr.className = 'u-vbrow' + (x.nord ? '' : ' is-none'); tr.tabIndex = 0; tr.setAttribute('aria-expanded', st.vbopen.has(x.vendor));
+      const c = () => tr.insertCell();
+      const c0 = c(); const tw = document.createElement('span'); tw.className = 'u-tw'; tw.textContent = st.vbopen.has(x.vendor) ? '▾' : '▸'; const b = document.createElement('b'); b.textContent = x.vendor; b.title = x.vendor; c0.className = 'u-vbname'; c0.append(tw, b);
+      const c1 = c(); c1.className = 'u-vbsup'; c1.textContent = x.supplies; c1.title = x.supplies;
+      const c2 = c(); c2.className = 'n'; c2.textContent = `${x.nord} / ${x.parts}`;
+      const c3 = c(); c3.appendChild(mini(x, 120));
+      c().appendChild(pill(x.status));
+      const c5 = c(); c5.className = 'u-vbpo'; c5.textContent = x.po ? x.po + (x.pi ? ' · ' + x.pi : '') : '—'; c5.title = c5.textContent;
+      const c6 = c(); c6.className = 'n'; c6.textContent = x.value ? U.money(x.value) : '—';
+      const c7 = c(); c7.className = 'u-date' + (x.overdue ? ' u-late' : ''); c7.textContent = x.due ? U.fd(x.due) + (x.overdue ? ' · overdue' : '') : '—';
+      const tog = () => { st.vbopen.has(x.vendor) ? st.vbopen.delete(x.vendor) : st.vbopen.add(x.vendor); dash.draw('vbtable'); };
+      tr.addEventListener('click', tog); tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } });
+      trs.push(tr);
+      if (st.vbopen.has(x.vendor)) x.groups.forEach(g => {
+        const t2 = document.createElement('tr'); t2.className = 'u-vbsubrow'; t2.tabIndex = 0; t2.title = 'Open the parts of ' + g.group + ' from ' + x.vendor;
+        const d = () => t2.insertCell();
+        const e0 = d(); e0.textContent = g.group; e0.className = 'u-vbind';
+        const e1 = d(); e1.className = 'u-vbsup'; e1.textContent = g.section;
+        const e2 = d(); e2.className = 'n'; e2.textContent = `${g.nord} / ${g.parts}`;
+        d().appendChild(mini(g, 120)); d().appendChild(pill(g.status));
+        const e5 = d(); e5.colSpan = 3; e5.className = 'u-sub'; e5.textContent = 'Parts →';
+        const go = ev => { ev.stopPropagation(); U.openParts(st.vbveh, g.group, x.vendor); };
+        t2.addEventListener('click', go); t2.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
+        trs.push(t2);
+      });
+    });
+    tb.replaceChildren(...trs);
+  });
+  dash.draw('vbgrid', tb => {
+    const r = rowsNow(); if (!r) { tb.replaceChildren(); return; }
+    const S = new Map();
+    r.forEach(x => x.groups.forEach(g => { const sec = g.section || 'Other'; if (!S.has(sec)) S.set(sec, new Map()); const m = S.get(sec); const o = m.get(x.vendor) || []; o.push(g); m.set(x.vendor, o); }));
+    const pr = dash.data('part_ready'), seen = []; (pr.data || []).forEach(x => { if (x.vehicle === st.vbveh && x.section && !seen.includes(x.section)) seen.push(x.section); });
+    const order = s => s === U.EXTRAS ? 999 : s === 'Other' ? 998 : (seen.indexOf(s) + 1 || 500);
+    const secs = Array.from(S.keys()).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+    tb.replaceChildren(...secs.map(sec => {
+      const tr = document.createElement('tr'); const a = tr.insertCell(); a.textContent = sec; a.className = 'u-vbsec';
+      const b = tr.insertCell();
+      Array.from(S.get(sec), ([vendor, gs]) => {
+        const parts = d3.sum(gs, g => g.parts), ordered = d3.sum(gs, g => g.nord);
+        const stt = gs.every(g => g.status === 'Not ordered') ? 'Not ordered' : ordered === 0 ? 'Partly ordered' : ordered < parts ? 'Partly ordered' : gs.every(g => g.status === 'At Mxus') ? 'At Mxus' : gs.some(g => g.status === 'In production') ? 'In production' : 'On PO';
+        return {vendor, parts, ordered, stt, gs};
+      }).sort((p, q) => q.parts - p.parts).forEach(v => {
+        const ch = document.createElement('button'); ch.className = 'u-chip u-st-' + v.stt.replace(/ /g, '-');
+        ch.textContent = `${U.vshort(v.vendor)} ${v.ordered}/${v.parts}`;
+        ch.title = `${v.vendor} · ${v.stt} · ${v.ordered} of ${v.parts} parts ordered · ${v.gs.map(g => g.group).join(', ')}`;
+        ch.addEventListener('click', () => U.openParts(st.vbveh, v.gs.length === 1 ? v.gs[0].group : '', v.vendor, sec));
+        b.appendChild(ch);
+      });
+      return tr;
+    }));
+  });
 }

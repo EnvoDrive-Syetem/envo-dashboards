@@ -189,6 +189,22 @@
       <tbody data-draw="cd_toptable"></tbody></table></div>
   </section>
 
+  <section class="u-sec u-card" id="vendors">
+    <h2>Who's making what</h2>
+    <p class="u-desc">Every vendor for the <span id="vbbasis">selected vehicle</span> plus the work-order extras: what they supply, how many of their parts are ordered and where those parts are. Click a vendor for its sub-assemblies, then a sub-assembly for its parts.</p>
+    <div class="u-ctrls"><select class="dash-select" aria-label="Vehicle" id="vbveh"><option>ATV</option><option>Golf Cart</option><option>Mobile Display</option><option>Quadricycle</option><option>Dump Transporter</option></select></div>
+    <div class="u-vbsum" data-draw="vbsum" data-source="vendor_board"></div>
+    <div class="u-legend" id="vb-legend"><span><i data-stage="0"></i>Not ordered</span><span><i data-stage="1"></i>On PO, not started</span><span><i data-stage="2"></i>In production at vendor</span><span><i data-stage="3"></i>Made / held at vendor</span><span><i data-stage="4"></i>At Mxus</span></div>
+    <div class="u-tbl-wrap"><table class="u-tbl u-vb" id="vbtbl" data-source="vendor_board" data-row-key="vendor">
+      <thead><tr><th>Vendor</th><th>Supplies</th><th class="n">Parts ordered</th><th>Where the parts are</th><th>Status</th><th>PO · PI</th><th class="n">PO value</th><th>Due at Mxus</th></tr></thead>
+      <tbody data-draw="vbtable"></tbody></table></div>
+    <h3 class="u-sub2">Vehicle sections by vendor</h3>
+    <p class="u-desc">Each chip is one vendor's parts in that section (ordered / total), coloured by order status. Click a chip for the parts.</p>
+    <div class="u-tbl-wrap"><table class="u-tbl u-vbgrid" data-source="vendor_board">
+      <thead><tr><th>Section</th><th>Vendors</th></tr></thead>
+      <tbody data-draw="vbgrid"></tbody></table></div>
+  </section>
+
   <section class="u-sec u-card" id="plan">
     <h2>Build plan by vehicle type</h2>
     <p class="u-desc">Planned vehicles vs. what the stock at Mxus covers today.</p>
@@ -207,6 +223,7 @@
   <details class="u-defs" id="defs">
     <summary>How the numbers are worked out</summary>
     <ul>
+      <li><b>Who's making what</b>: parts per vendor from the Odoo BOM of the chosen vehicle (plan, or a batch of 50) plus the work-order extras. A part counts as ordered when stock plus open POs cover its need. PO value and due date come from the vendor's confirmed POs; PI = the vendor's PI number on the PO.</li>
       <li><b>Buildable now</b>: for each vehicle type, the number of vehicles whose every sub-assembly is at Mxus, up to the planned number. Types are filled in plan order, so a shared sub-assembly is used once.</li>
       <li><b>Held at supplier</b>: stock we own that a supplier stores for us (e.g. extrusions at Suzhou Hengxinyu). In Odoo it sits in a location named after that supplier.</li>
       <li><b>Short</b>: need − at Mxus − at supplier − on order, when above zero. <b>Order this week</b>: short with an order-by date in the next 7 days. <b>Late</b>: short and the order-by date has passed.</li>

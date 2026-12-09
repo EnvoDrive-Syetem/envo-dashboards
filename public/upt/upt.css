@@ -173,3 +173,27 @@ details.u-defs li { margin: 4px 0; }
 .u-wrap .u-st-Estimate { color: var(--warn); background: var(--soft-warn); }
 .u-wrap #cd-cast td:last-child, .u-wrap #cd-top td:last-child { min-width: 260px; color: var(--fg-muted); font-size: 12.5px; }
 .u-wrap .u-chart .ax-x text, .u-wrap .u-chart .ax-y text { font-size: 11.5px; }
+
+/* Who's making what (vendor board) */
+.u-vbsum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.u-vbstat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); min-width: 0; }
+.u-vbbig { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.u-vbstat .u-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-vb tr.u-vbrow { cursor: pointer; }
+.u-vb tr.u-vbrow.is-none td { color: var(--fg-muted); }
+.u-vb tr.u-vbrow.is-none td b { font-weight: 560; }
+.u-vb tr.u-vbsubrow { cursor: pointer; }
+.u-vb tr.u-vbsubrow td { background: var(--bg); font-size: 12.5px; }
+.u-vb td.u-vbind { padding-left: 30px; }
+.u-vb td.u-vbsup { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-muted); }
+.u-vb .u-tw { display: inline-block; width: 1.2em; color: var(--fg-muted); }
+.u-vb td.u-late, .u-late { color: var(--bad); }
+.u-vb .u-mini { display: block; margin-top: 3px; }
+.u-vb tr:focus-visible, .u-chip:focus-visible { outline: 2px solid var(--c1); outline-offset: -2px; }
+.u-st-Partly-ordered { color: var(--warn); background: var(--soft-warn); }
+.u-vbgrid td.u-vbsec { white-space: nowrap; font-weight: 560; width: 1%; }
+.u-chip { font: inherit; font-size: 12px; font-weight: 600; border: 0; border-radius: 999px; padding: 3px 10px; margin: 2px 6px 2px 0; cursor: pointer; white-space: nowrap; }
+.u-chip:hover { filter: brightness(0.95); text-decoration: underline; }
+@media (max-width: 720px) { .u-vb td.u-vbsup { max-width: 160px; } }
+.u-vb td.u-vbname { white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.u-vb td.u-vbpo { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
