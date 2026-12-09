@@ -735,14 +735,14 @@ dash.calc('vendor_board', {
 {
   const CITY = /^(Suzhou|Shenzhen|Shenhen|Hangzhou|Shanghai|Qingdao|Guangzhou|Yiwu|Sichuan|Dongguan|Ningbo)$/i;
   U.vshort = v => { if (!v || v === 'No vendor set') return v || ''; const w = String(v).replace(/\([^)]*\)/g, ' ').replace(/[,.]/g, ' ').split(/\s+/).filter(x => x && !/^(co|ltd|inc|cp|int'l|the)$/i.test(x)); if (w.length > 1 && CITY.test(w[0])) w.shift(); return w.slice(0, CITY.test(String(v).split(/\s/)[0]) ? 1 : 2).join(' ') || v; };
-  const st = U.state; st.vbveh = 'ATV'; st.vbsel = '';
+  const st = U.state; st.vbveh = 'ATV'; st.vbsel = ''; st.vbgrp = '';
   const rowsNow = () => { const d = dash.data('vendor_board'); return d.status === 'ok' && d.data ? d.data.filter(r => r.vehicle === st.vbveh) : null; };
   const pct = v => Math.round(v * 100) + '%';
   const redraw = () => ['vbsum', 'vbchart', 'vbinfo'].forEach(n => dash.draw(n));
   const segs = r => U.PSTAGES.map(([k, name, c]) => ({v: r[k], color: U.stageColor(c), name})).filter(s => s.v > 1e-9);
   document.querySelectorAll('#vb-legend i[data-stage]').forEach(i => { i.style.background = U.stageColor(+i.dataset.stage); });
-  document.querySelectorAll('#vbveh').forEach(s => { s.value = st.vbveh; s.addEventListener('change', () => { st.vbveh = s.value; redraw(); }); });
-  document.querySelectorAll('#vbback').forEach(b => b.addEventListener('click', () => { st.vbsel = ''; redraw(); }));
+  document.querySelectorAll('#vbveh').forEach(s => { s.value = st.vbveh; s.addEventListener('change', () => { st.vbveh = s.value; st.vbgrp = ''; redraw(); }); });
+  document.querySelectorAll('#vbback').forEach(b => b.addEventListener('click', () => { if (st.vbgrp) st.vbgrp = ''; else st.vbsel = ''; redraw(); }));
   dash.draw('vbsum', el => {
     const r = rowsNow(); if (!r) { el.replaceChildren(); return; }
     const real = r.filter(x => x.vendor !== 'No vendor set'), ord = real.filter(x => x.nord > 0);
@@ -763,20 +763,38 @@ dash.calc('vendor_board', {
     const d = dash.data('vendor_board');
     if (d.status !== 'ok' || !d.data) { if (d.status === 'error') U.msg(el, 'BOM or PO data failed to load.', 'u-err'); else el.replaceChildren(); return; }
     const r = d.data.filter(x => x.vehicle === st.vbveh), v = st.vbsel ? r.find(x => x.vendor === st.vbsel) : null;
-    if (st.vbsel && !v) st.vbsel = '';
-    document.querySelectorAll('#vbback').forEach(b => { b.hidden = !v; });
-    document.querySelectorAll('#vbcrumb').forEach(c => { c.textContent = v ? `${v.vendor}: sub-assemblies` : 'All vendors · click a vendor for its sub-assemblies'; });
+    if (st.vbsel && !v) { st.vbsel = ''; st.vbgrp = ''; }
+    const g = v && st.vbgrp ? v.groups.find(x => x.group === st.vbgrp) : null; if (st.vbgrp && !g) st.vbgrp = '';
+    document.querySelectorAll('#vbback').forEach(b => { b.hidden = !v; b.textContent = g ? '← ' + U.vshort(v.vendor) : '← All vendors'; });
+    document.querySelectorAll('#vbcrumb').forEach(c => { c.textContent = g ? `${v.vendor} › ${g.group}: components` : v ? `${v.vendor}: sub-assemblies · click one for its components` : 'All vendors · click a vendor for its sub-assemblies'; });
+    if (g) {
+      const pr = dash.data('part_ready'); const all = pr.status === 'ok' && pr.data ? pr.data : [];
+      const vn = x => x.vendor && x.vendor !== '—' ? x.vendor : 'No vendor set';
+      const m = new Map();
+      all.filter(x => (x.vehicle === st.vbveh || x.vehicle === U.EXTRAS) && vn(x) === v.vendor && g.skus.includes(x.sku) && (g.kind === 'other' || (g.kind === 'extras' ? x.vehicle === U.EXTRAS : x.group === g.group)))
+        .forEach(x => { const o = m.get(x.sku); if (o) { o.need += x.need; U.PSTAGES.forEach(([k]) => { o[k] += x[k]; }); } else m.set(x.sku, {...x}); });
+      const parts = Array.from(m.values()).map(x => { const o = {...x}; U.PSTAGES.forEach(([k]) => { o['s_' + k] = x.need ? x[k] / x.need : 0; }); o.st = x.not_ordered > 1e-6 ? (x.not_ordered >= x.need - 1e-6 ? 'Not ordered' : 'Partly ordered') : x.at_mxus >= x.need - 1e-6 ? 'At Mxus' : (x.in_prod + x.at_vendor) > 1e-6 ? 'In production' : 'On PO'; return o; })
+        .sort((a, b) => b.s_not_ordered - a.s_not_ordered || a.part.localeCompare(b.part));
+      if (!parts.length) { U.msg(el, 'No components found.'); return; }
+      const f = q => U.num(Math.round(q * 10) / 10);
+      U.hbar(el, parts, {aria: 'Components of ' + g.group + ' from ' + v.vendor + ', by order stage', key: x => x.sku, label: x => x.part, bh: 18, mr: 170, max: () => 1,
+        segs: x => U.PSTAGES.map(([k, name, c]) => ({v: x['s_' + k], q: x[k], color: U.stageColor(c), name})).filter(s => s.v > 1e-9),
+        end: x => `${x.st} · need ${f(x.need)}`,
+        tip: (x, s) => [x.part, x.sku + (g.kind === 'other' ? ' · in ' + x.group : ''), `${s.name}: ${f(s.q)} of ${f(x.need)}`, 'Click to see where it is used in the BOM'],
+        click: x => U.openBom(x.sku)});
+      return;
+    }
     if (!v) {
       U.hbar(el, r, {aria: 'Parts of each vendor by order stage, for ' + st.vbveh, key: x => x.vendor, label: x => U.vshort(x.vendor), bh: 20, mr: 170, max: () => 1, segs,
         end: x => `${x.nord}/${x.parts} parts ordered${x.po ? ' · ' + x.po : ''}`,
         tip: (x, s) => [x.vendor, `${s.name}: ${pct(s.v)} of its parts`, `${x.nord} of ${x.parts} parts fully ordered`, x.makes ? 'Makes: ' + x.makes : 'Parts only (no sub-assembly of its own)', x.po ? `${x.po}${x.pi ? ' · PI ' + x.pi : ''} · ${U.money(x.value)}` : 'No PO yet', x.due ? `Due at Mxus ${U.fd(x.due)}${x.overdue ? ' (overdue)' : ''}` : '', 'Click for its sub-assemblies'].filter(Boolean),
-        click: x => { st.vbsel = x.vendor; redraw(); }});
+        click: x => { st.vbsel = x.vendor; st.vbgrp = ''; redraw(); }});
       return;
     }
-    U.hbar(el, v.groups, {aria: 'Sub-assemblies supplied by ' + v.vendor + ', by order stage', key: g => g.group, label: g => g.group, bh: 20, mr: 170, max: () => 1, segs,
-      end: g => `${g.nord}/${g.parts} parts ordered`,
-      tip: (g, s) => [g.group, `${s.name}: ${pct(s.v)} of ${v.vendor}'s parts here`, `${g.nord} of ${g.parts} parts fully ordered`, g.in ? 'In: ' + g.in : '', 'Click for the parts'].filter(Boolean),
-      click: g => U.openParts(st.vbveh, g.kind === 'own' || g.kind === 'extras' ? g.group : '', v.vendor, '', g.skus)});
+    U.hbar(el, v.groups, {aria: 'Sub-assemblies supplied by ' + v.vendor + ', by order stage', key: x => x.group, label: x => x.group, bh: 20, mr: 170, max: () => 1, segs,
+      end: x => `${x.nord}/${x.parts} parts ordered`,
+      tip: (x, s) => [x.group, `${s.name}: ${pct(s.v)} of ${v.vendor}'s parts here`, `${x.nord} of ${x.parts} parts fully ordered`, x.in ? 'In: ' + x.in : '', 'Click for its components'].filter(Boolean),
+      click: x => { st.vbgrp = x.group; redraw(); }});
   });
   dash.draw('vbinfo', el => {
     const r = rowsNow(); const v = r && st.vbsel ? r.find(x => x.vendor === st.vbsel) : null;
