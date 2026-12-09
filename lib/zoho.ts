@@ -147,7 +147,9 @@ export function parseCsv(text: string): { columns: string[]; rows: Row[] } {
     const o: Row = {};
     columns.forEach((k, j) => {
       const v = r[j];
-      o[k] = v === "" ? null : /^-?[\d,]*\.?\d+(e[-+]?\d+)?$/i.test(v) && !/^0\d/.test(v) ? Number(v.replace(/,/g, "")) : v;
+      // Numbers become numbers, except long whole numbers such as Zoho IDs (19 digits):
+      // past 15 digits a number can't be held exactly, and two IDs would round to one.
+      o[k] = v === "" ? null : /^-?[\d,]*\.?\d+(e[-+]?\d+)?$/i.test(v) && !/^0\d/.test(v) && !/^-?\d{16,}$/.test(v.replace(/,/g, "")) ? Number(v.replace(/,/g, "")) : v;
     });
     return o;
   });
