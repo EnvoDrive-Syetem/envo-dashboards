@@ -26,12 +26,14 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Fetch numbers from Zoho Analytics
+      - name: Fetch numbers from Zoho Analytics and Zoho Connect
         run: node --experimental-strip-types scripts/fetch-data.ts
         env:
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
           ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          # Optional: a Self Client token with ZohoPulse.tasks.READ; productivity then reads Zoho Connect directly
+          ZOHO_CONNECT_REFRESH_TOKEN: ${{ secrets.ZOHO_CONNECT_REFRESH_TOKEN }}
       - name: Fetch UPT data from Odoo
         run: python3 scripts/upt-odoo.py public/data/upt
         env:
