@@ -25,7 +25,7 @@ export function Productivity() {
   return (
     <section className="panel">
       <h2>Employee productivity</h2>
-      <p className="sub">Cards on the Zoho Connect team boards, the same data as the Employee Productivity dashboard in Zoho Analytics. Data as of <b>{asOf}</b>; it refreshes when the task upload runs.</p>
+      <p className="sub">Cards on the Zoho Connect team boards. Data as of <b>{asOf}</b>; updated every hour.</p>
       <div className="filters">
         <Select label="Employee" value={p.ep_emp} onChange={(x) => setP({ ep_emp: x, ep_board: "" })}
           options={[{ value: "", label: "All employees" }, ...names("Employee").map((n) => ({ value: n, label: n }))]} />
@@ -92,8 +92,8 @@ export function Productivity() {
       <details className="foot">
         <summary>How these are counted</summary>
         <ul>
-          <li>Source: EP Card Metrics in Zoho Analytics, one row per card per employee from the Employee Tasks (Connect API) table. A card shared by two people counts once for each.</li>
-          <li>On time, late, overdue, very old and stale follow the EP Card Metrics definitions. Cards with no due date count as completed but are left out of the on-time rate.</li>
+          <li>Source: the cards on the Zoho Connect team boards, read every hour (one row per card per assignee, so a card shared by two people counts once for each). Without the Connect link the page falls back to the EP Card Metrics table in Zoho Analytics.</li>
+          <li>On time = completed on or before the due date. Overdue = open and past the due date; over 180 days late counts as very old. Stale = open for more than 14 days. Cards with no due date count as completed but are left out of the on-time rate; the 4-week on-time rate scores only cards that were also due in those 4 weeks.</li>
         </ul>
       </details>
     </section>
