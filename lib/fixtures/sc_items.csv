@@ -1,0 +1,16 @@
+Line,Model,ItemID,Item,SKU,ItemStatus,WarehouseID,Warehouse,OnHand,Committed,Available,Incoming,InTransit,Value
+MoonBike,Other,1,MoonBike- White,moonbikeWhite,Active,w1,Poland 3PL,18,0,18,0,0,"93,565.61"
+MoonBike,Other,1,MoonBike- White,moonbikeWhite,Active,w2,Canada Envo Drive Systems BC,20,2,18,4,0,"103,961.79"
+MoonBike,Other,2,MoonBike- Utility Black,MB23 Utility,Active,w3,USA 3PL Detroit,2,0,2,0,0,"9,789.65"
+MoonBike,Other,3,MoonBike White 2023 (Without Battery) - Demo,MoonbikeWD,Active,w4,USA 3PL LA,5,0,5,0,0,"14,110.63"
+E-Bikes,ST50,4,"ST50 - Small, Cactus (CAN)",ENST50R14M17C,Active,w5,Canada 3PL Toronto,76,0,76,0,0,"78,451.67"
+E-Bikes,ST50,5,"ST50 - Large, Maroon (CAN)",ENST50R14M20C,Active,w6,Canada 3PL BC,27,1,26,0,0,"27,738.47"
+E-Bikes,D50,6,"D50 - Large, Aquatic (CAN)",END50R14A20C,Active,w5,Canada 3PL Toronto,26,0,26,0,0,"26,993.58"
+E-Bikes,D50,7,"D50 - Small, Charcoal (CAN)",END50R14M40C,Active,w6,Canada 3PL BC,12,1,11,0,0,"12,416.49"
+E-Bikes,Stax,8,Stax Pro e-City Bike - UL Certified,SPCB,Active,w6,Canada 3PL BC,60,6,54,0,0,"53,627.41"
+E-Bikes,Stax,9,Stax Pro e-City Bike - UL Certified - Demo,SPCB-3,Active,w6,Canada 3PL BC,37,0,37,0,0,"35,843.75"
+E-Bikes,Lynx 20,10,"Lynx 20"" - Red - 2024",FOENV35W12.8A-RED-23,Active,w2,Canada Envo Drive Systems BC,1,17,-16,7,0,735.77
+E-Bikes,Lynx 16,11,"Lynx 16"" - White",FOENV25R6.4W16WHITE,Active,w2,Canada Envo Drive Systems BC,5,0,5,0,0,"2,662.95"
+E-Bikes,X50,12,ENVO - X50 Bike,EX50,Active,w6,Canada 3PL BC,94,16,78,0,0,"103,191.07"
+Veemo,Other,13,VEEMO - SE (CAN),veemoC,Active,w1,Poland 3PL,16,2,14,0,0,"66,528.16"
+Scooters,E35,14,E35 Electric Scooter - Black,E35ES,Active,w7,Canada 1685 Ingleton BC,13,0,13,0,0,"3,992.76"
