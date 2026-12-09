@@ -173,3 +173,9 @@ button { font: inherit; cursor: pointer; }
 .donut-wrap { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
 .donut-legend { display: grid; gap: 6px; font-size: 13px; }
 .donut-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.table tr.inv-detail > td { background: color-mix(in srgb, var(--c1) 4%, transparent); padding: 10px 12px 14px; }
+.inv-break { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(320px, 3fr); gap: 18px; }
+@media (max-width: 900px) { .inv-break { grid-template-columns: minmax(0, 1fr); } }
+.inv-break h3 { margin: 4px 0 6px; font-size: 13px; font-weight: 600; }
+.inv-break .table { font-size: 13px; }
+.table tr.clickable { scroll-margin-top: 72px; }
