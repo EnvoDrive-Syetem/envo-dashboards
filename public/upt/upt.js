@@ -298,6 +298,9 @@ dash.draw('planchart', el => {
 });
 // Part readiness per sub-assembly, for one vehicle type. Basis = planned vehicles of that type, or a batch of 50 until there is a plan.
 U.BATCH = 50; U.EXTRAS = 'Work-order extras';
+// Sets ordered per sub-assembly on the First 50 work order. When a part is shared by sub-assemblies (e.g. Column T Bracket in Steering Column and Seat Column),
+// the parts on order are given first to each sub-assembly up to its work-order sets, so one sub-assembly ordered short does not make the other look short.
+U.WO_SETS = {'SA-1.1-ATV': 56, 'SA-2.1-ATVMDDT': 50, 'SA-2.2-ATV': 50, 'SA-3.1-ATV': 200, 'SA-5.1-ATV': 50, 'SA-5.2': 50, 'SA-5.3-ATV': 50, 'SA-7.1-ATV': 20, 'SA-8.1-ATV': 50, 'SA-8.2-ATV': 50, 'SA-8.3-ATV': 100, 'SA-8.4-ATV': 50, 'SA-8.5': 50};
 U.PSTAGES = [['not_ordered', 'Not ordered', 0], ['ordered', 'On PO, not started', 1], ['in_prod', 'In production at vendor', 2], ['at_vendor', 'Made / held at vendor', 3], ['at_mxus', 'At Mxus', 4]];
 dash.calc('part_ready', {
   title: 'Part readiness by sub-assembly',
@@ -330,23 +333,30 @@ dash.calc('part_ready', {
       const veh = String(v.name).replace(/^UPT /, ''), planned = plan.get(v.sku) || 0, N = planned > 0 ? planned : U.BATCH;
       const lines = new Map(); // group|sku -> {group, sku, per}
       const total = new Map(); // sku -> need for this vehicle
-      const walk = (sku, mult, group, sec) => (kids.get(sku) || []).forEach(l => {
+      const walk = (sku, mult, group, sec, sa) => (kids.get(sku) || []).forEach(l => {
         const it = I.get(l.child); if (!it) return; const q = mult * n0(l.qty);
-        if (it.kind === 'Section') return walk(it.sku, q, '', bn(it.name));
+        if (it.kind === 'Section') return walk(it.sku, q, '', bn(it.name), '');
         if (it.kind === 'Sub-assembly') { const s = S.get(it.sku); const have = s ? n0(s.at_mxus) + n0(s.assembled) + n0(s.at_supplier) + n0(s.in_production) : 0;
-          const left = Math.max(0, q * N - have) / N; return walk(it.sku, left, group || bn(it.name), sec || SECN(it.sku)); }
+          const left = Math.max(0, q * N - have) / N; return walk(it.sku, left, group || bn(it.name), sec || SECN(it.sku), sa || it.sku); }
         if (it.kind !== 'Part') return;
         const g = group || (sec ? 'Loose parts in ' + sec : 'Loose parts'); const k = g + '|' + it.sku;
-        const o = lines.get(k) || {group: g, sku: it.sku, per: 0, sec}; o.per += q; lines.set(k, o);
+        const o = lines.get(k) || {group: g, sku: it.sku, per: 0, sec, sa}; o.per += q; lines.set(k, o);
         total.set(it.sku, (total.get(it.sku) || 0) + q * N);
       });
       walk(v.sku, 1, '', '');
       const alloc = new Map();
       total.forEach((need, sku) => alloc.set(sku, allocate(sku, need)));
+      // Split each shared part's covered quantity over its sub-assemblies: first up to each one's work-order sets, then the rest.
+      const bySku = new Map(); lines.forEach(o => { if (!bySku.has(o.sku)) bySku.set(o.sku, []); bySku.get(o.sku).push(o); });
+      bySku.forEach((ls, sku) => {
+        const a = alloc.get(sku).a; let left = a.need - a.not_ordered;
+        ls.forEach(o => { const ws = U.WO_SETS[o.sa]; const quota = Math.min(o.per * N, ws != null ? o.per * ws : o.per * N); o.cov = Math.min(quota, left); left -= o.cov; });
+        ls.forEach(o => { const t = Math.min(o.per * N - o.cov, left); o.cov += t; left -= t; });
+      });
       lines.forEach(o => {
-        const {a, p, m} = alloc.get(o.sku), it = I.get(o.sku) || {}, f = o.per * N / (a.need || 1);
+        const {a, p, m} = alloc.get(o.sku), it = I.get(o.sku) || {}, covT = a.need - a.not_ordered, f = covT > 1e-9 ? o.cov / covT : 0;
         const r = {vehicle: veh, unit: 'vehicles', basis: N, planned, group: o.group, section: o.sec || '', sku: o.sku, part: it.name || p.part || o.sku, vendor: it.vendor || p.vendor || '', drawing: it.drawing || '', per: o.per, need: o.per * N};
-        U.PSTAGES.forEach(([k]) => { r[k] = a[k] * f; });
+        U.PSTAGES.forEach(([k]) => { r[k] = k === 'not_ordered' ? Math.max(0, o.per * N - o.cov) : a[k] * f; });
         r.covers = o.per > 0 ? Math.floor(a.supply / (a.need / N) + 1e-9) : 0;
         out.push(finish(r, a, p, m));
       });
