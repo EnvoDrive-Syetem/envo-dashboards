@@ -44,7 +44,7 @@ export function SpareParts({ data }: { data: { status: string; error?: string; r
 
   return (
     <Panel id="spare-parts" title="Spare parts by category: value at cost"
-      sub="Spare parts in Zoho Inventory, valued at unit cost. Vehicles are left out, and so are Snowkart, Veemo and UPT parts, which are held at MXUS. Moonbike parts are their own category. Click a category to see its biggest SKUs.">
+      sub="Spare parts in Zoho Inventory at Envo (1610), 3PL BC, Toronto, LA, Detroit, Poland and France, valued at unit cost. Vehicles are left out, and so are Snowkart, Veemo and UPT parts, which are held at MXUS. Moonbike parts are their own category. Click a category to see its biggest SKUs.">
       <div className="filters">
         <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
         {wh && <button type="button" className="inv-pick" onClick={() => setWh("")}>Clear filter</button>}
@@ -52,7 +52,7 @@ export function SpareParts({ data }: { data: { status: string; error?: string; r
       <ChartState status={data.status} error={data.error} empty={data.status === "ok" && !sel.length} />
       {data.status === "ok" && sel.length > 0 && <>
         <div className="tiles">
-          <Tile label="Spare parts value, net" big={money(t.net)} note={wh ? `In ${short(wh)}` : "All warehouses, stock on hand minus lines below zero"} />
+          <Tile label="Spare parts value, net" big={money(t.net)} note={wh ? `In ${short(wh)}` : "All 7 warehouses, stock on hand minus lines below zero"} />
           <Tile label="Stock on hand at cost" big={money(t.onHand)} note={<><b>{int(t.qty)}</b> units, <b>{int(t.skus)}</b> SKUs</>} />
           <Tile label="Lines below zero" big={money(t.below)} tone={t.belowLines ? "warn" : ""}
             note={<><b>{int(t.belowLines)}</b> item and warehouse lines sold or moved without stock booked</>} />
@@ -99,4 +99,38 @@ function TopSkus({ xs }: { xs: P[] }) {
           <td className={`num${r.t.net < 0 ? " neg" : ""}`}>{money(r.t.net)}</td></tr>)}</tbody></table>
     </div>
   </div>;
+}
+
+// Total inventory value at cost: finished products (sc_stock) plus spare parts (sc_parts),
+// for the same 7 warehouses, side by side and by warehouse.
+export const WH7 = ["Canada Envo Drive Systems BC", "Canada 3PL BC", "Canada 3PL Toronto", "USA 3PL LA", "USA 3PL Detroit", "Poland 3PL", "France 3PL"];
+export function InventoryTotal({ stock, parts }: { stock: { status: string; error?: string; rows: Row[] }; parts: { status: string; error?: string; rows: Row[] } }) {
+  const rows = WH7.map((w) => {
+    const finished = stock.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.StockValue) || 0), 0);
+    const sp = parts.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.Value) || 0), 0);
+    return { w, finished, sp, total: finished + sp };
+  }).filter((r) => r.finished || r.sp).sort((a, b) => b.total - a.total);
+  const f = rows.reduce((s, r) => s + r.finished, 0), p = rows.reduce((s, r) => s + r.sp, 0), t = f + p;
+  const pct = (v: number) => (t ? `${Math.round((100 * v) / t)}%` : "—");
+  const ready = stock.status === "ok" && parts.status === "ok";
+  return (
+    <Panel id="inventory-total" title="Total inventory value at cost: finished products and spare parts"
+      sub="Zoho Inventory stock at unit cost in Envo (1610), 3PL BC, Toronto, LA, Detroit, Poland and France. Lines below zero are netted in.">
+      <ChartState status={stock.status !== "ok" ? stock.status : parts.status} error={stock.error || parts.error} />
+      {ready && <>
+        <div className="tiles">
+          <Tile label="Total inventory value" big={money(t)} note="Finished products plus spare parts" />
+          <Tile label="Finished products" big={money(f)} note={<><b>{pct(f)}</b> of the total</>} />
+          <Tile label="Spare parts" big={money(p)} note={<><b>{pct(p)}</b> of the total</>} />
+        </div>
+        <div className="scroll"><table className="table">
+          <thead><tr><th>Warehouse</th><th className="num">Finished products</th><th className="num">Spare parts</th><th className="num">Total</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.w}><td>{short(r.w)}</td><td className="num">{money(r.finished)}</td>
+            <td className={`num${r.sp < 0 ? " neg" : ""}`}>{money(r.sp)}</td><td className="num">{money(r.total)}</td></tr>)}
+            <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(f)}</b></td><td className="num"><b>{money(p)}</b></td><td className="num"><b>{money(t)}</b></td></tr>
+          </tbody>
+        </table></div>
+      </>}
+    </Panel>
+  );
 }
