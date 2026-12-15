@@ -4,6 +4,7 @@ import { Shell, Panel, Tile, Toggle, Fetched, useReload } from "@/components/ui"
 import { useData } from "@/components/useData";
 import { scoreRow } from "@/components/sections";
 import { InventoryByCategory } from "@/components/InventoryByCategory";
+import { SpareParts } from "@/components/SpareParts";
 import { HBars, LineChart, Columns, Legend, ChartState } from "@/components/charts";
 import { money, int, num, monthName, type Row } from "@/lib/format";
 
@@ -22,6 +23,7 @@ export default function SupplyChainPage() {
   const inv = useData("ceo_numbers", {}, reload);
   const stock = useData("sc_stock", {}, reload);
   const items = useData("sc_items", {}, reload);
+  const parts = useData("sc_parts", {}, reload);
   const fulfil = useData("sc_fulfil", {}, reload);
   const returns = useData("sc_returns", {}, reload);
   const backlog = useData("sc_backlog", {}, reload);
@@ -61,6 +63,8 @@ export default function SupplyChainPage() {
       </div>
 
       <InventoryByCategory data={items} />
+
+      <SpareParts data={parts} />
 
       <div className="grid2">
         <Panel title="Finished-product stock value by warehouse">
@@ -121,6 +125,7 @@ export default function SupplyChainPage() {
         <ul>
           <li>Inventory value: Scorecard 06 Inventory Value (Books stock accounts).</li>
           <li>Finished-product stock: Main Products Stock by Warehouse Qry (Zoho Inventory), valued at unit cost. The inventory-by-category section uses the same table per SKU, active warehouses only. Category is the item's Zoho sub-category (Lynx 16 and 20 together); product lines without one, like MoonBike and Veemo, are their own category. Condition comes from the item name: "Demo", "Proto" or "OLD" in the name, otherwise new.</li>
+          <li>Spare parts: Spare Parts by Warehouse Qry in Zoho Analytics, built on Stock by Warehouse Qry (stock on hand × unit cost, all warehouses). Its Category column groups the parts into a short list by the item name and Zoho sub-category; vehicles, services and the Snowkart, Veemo and UPT parts held at MXUS are marked Excluded and left out. Lines below zero are shown separately because they pull the net value down. This is Zoho Inventory stock at unit cost, so it differs from the Books inventory value above.</li>
           <li>Days to ship: SO Fulfilment Lead Time (Haseeb). Returns and open orders: the Zoho Inventory tables synced into Zoho Analytics.</li>
           <li>Still to add from the org chart: SC1 on-time in-full, SC2 logistics cost as a share of net revenue, SC3 in-stock rate on top sellers.</li>
         </ul>
