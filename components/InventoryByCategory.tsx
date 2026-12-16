@@ -4,7 +4,7 @@
 // table opens its breakdown right there: by warehouse, and by SKU (white, black,
 // utility, demo...). Clicking a category bar opens the same row and scrolls to it.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Panel, Select, Tile } from "./ui";
+import { Panel, Select } from "./ui";
 import { HBars, Legend, ChartState, type Part } from "./charts";
 import { money, int } from "@/lib/format";
 import { toStock, totals, groupBy, CONDITIONS, type Stock } from "@/lib/inventory";
@@ -22,13 +22,22 @@ const split = (xs: Stock[]) => {
 };
 const short = (w: string) => w.replace("Canada Envo Drive Systems BC", "1610 Ingleton BC").replace(/^Canada /, "").replace(/^USA /, "US ");
 
-export function InventoryByCategory({ data }: { data: { status: string; error?: string; rows: Row[] } }) {
-  const all = useMemo(() => toStock(data.rows), [data.rows]);
+// Filter and open-row state, shared by the charts and the table when they sit in different
+// places on the page (the page calls useInvState once and passes it to both).
+export function useInvState() {
   const [wh, setWh] = useState("");
   const [cat, setCat] = useState("");
   const [cond, setCond] = useState("");
   const [open, setOpen] = useState<string[]>([]);
   const [scrollTo, setScrollTo] = useState("");
+  return { wh, setWh, cat, setCat, cond, setCond, open, setOpen, scrollTo, setScrollTo };
+}
+export type InvState = ReturnType<typeof useInvState>;
+
+export function InventoryByCategory({ data, state, view = "all" }: { data: { status: string; error?: string; rows: Row[] }; state?: InvState; view?: "charts" | "table" | "all" }) {
+  const all = useMemo(() => toStock(data.rows), [data.rows]);
+  const own = useInvState();
+  const { wh, setWh, cat, setCat, cond, setCond, open, setOpen, scrollTo, setScrollTo } = state ?? own;
   const toggleOpen = (c: string) => setOpen((o) => (o.includes(c) ? o.filter((x) => x !== c) : [...o, c]));
   // A bar click opens that category in the table and brings it into view.
   const showInTable = (c: string) => { setOpen((o) => (o.includes(c) ? o : [...o, c])); setScrollTo(c); };
@@ -36,8 +45,8 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
     if (!scrollTo) return;
     const el = document.getElementById("inv-row-" + encodeURIComponent(scrollTo));
     if (el) el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: no-preference)").matches ? "smooth" : "auto", block: "start" });
-    setScrollTo("");
-  }, [scrollTo]);
+    if (el) setScrollTo("");
+  }, [scrollTo, setScrollTo]);
 
   const warehouses = useMemo(() => [...new Set(all.map((x) => x.warehouse))].sort(), [all]);
   const inWh = all.filter((x) => (!wh || x.warehouse === wh) && (!cond || x.condition === cond));
@@ -45,8 +54,6 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
     .filter((g) => g.t.onHand !== 0 || g.t.incoming !== 0 || g.t.committed !== 0).sort((a, b) => b.t.onHand - a.t.onHand);
   const categories = useMemo(() => [...new Set(all.map((x) => x.category))].sort(), [all]);
   const sel = inWh.filter((x) => !cat || x.category === cat);
-  const t = totals(sel);
-  const demo = totals(sel.filter((x) => x.condition !== "New")).onHand;
 
   const byWh = [...groupBy(all.filter((x) => (!cat || x.category === cat) && (!cond || x.condition === cond)), (x) => x.warehouse)]
     .map(([w, xs]) => ({ w, xs, onHand: totals(xs).onHand })).filter((g) => g.onHand > 0).sort((a, b) => b.onHand - a.onHand);
@@ -54,9 +61,9 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
   const conds = CONDITIONS.filter((c) => inWh.some((x) => x.condition === c));
   const catRows = byCat.filter((g) => g.t.onHand > 0);
 
-  return (
-    <Panel id="inventory" title="Inventory by category: units and value"
-      sub="Finished products in Zoho Inventory, per SKU and warehouse. Click a category in the chart or the table to see it by warehouse and by SKU (new, demo, utility and so on).">
+  const chartsView = (
+    <Panel id="inventory" title="Finished products: units on hand"
+      sub="Finished products in Zoho Inventory. The charts follow the filters; click a category bar to open it in the table further down.">
       <div className="filters">
         <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
         <Select label="Category" value={cat} onChange={setCat} options={[{ value: "", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
@@ -65,14 +72,6 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
       </div>
       <ChartState status={data.status} error={data.error} empty={data.status === "ok" && !sel.length} />
       {data.status === "ok" && <>
-        <div className="tiles">
-          <Tile label={cat ? `${cat}: units on hand` : "Units on hand"} big={int(t.onHand)} note={<><b>{int(t.skus)}</b> SKUs{wh ? ` in ${short(wh)}` : " across all warehouses"}</>} />
-          <Tile label="Available for sale" big={int(t.available)} tone={t.available < 0 ? "bad" : ""} note={<><b>{int(t.committed)}</b> committed to open orders</>} />
-          <Tile label="Incoming" big={int(t.incoming)} note="On purchase orders and transfers not yet received" />
-          <Tile label="Value at cost" big={money(t.value)} note="On hand × unit cost" />
-          <Tile label="Demo and other non-new units" big={int(demo)} note={<><b>{int(t.onHand - demo)}</b> brand new</>} />
-        </div>
-
         <div className="grid2">
           <Panel title="Units on hand by category" sub="Split by condition. Click a bar to see that category in the table below.">
             <Legend items={conds.map((c) => ({ name: c, color: COND_COLOR[c] }))} />
@@ -88,8 +87,13 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
               rows={byWh.map((g) => ({ label: g.w, values: split(g.xs) }))} />
           </Panel>
         </div>
-
-
+      </>}
+    </Panel>
+  );
+  const tableView = (
+    <Panel id="inventory-table" title="Finished products by category" sub="Click a category to see it by warehouse and by SKU (new, demo, utility and so on).">
+      <ChartState status={data.status} error={data.error} />
+      {data.status === "ok" && <>
         <div className="scroll"><table className="table">
           <thead><tr><th>Category</th><th className="num">On hand</th><th className="num">Committed</th><th className="num">Available</th><th className="num">Incoming</th><th className="num">Demo / other</th><th className="num">SKUs</th><th className="num">Value at cost</th></tr></thead>
           <tbody>{byCat.map((g) => { const isOpen = open.includes(g.c); return <Fragment key={g.c}>
@@ -110,6 +114,9 @@ export function InventoryByCategory({ data }: { data: { status: string; error?: 
       </>}
     </Panel>
   );
+  if (view === "charts") return chartsView;
+  if (view === "table") return tableView;
+  return <>{chartsView}{tableView}</>;
 }
 
 // The breakdown under an opened category row: by warehouse, then by SKU.
