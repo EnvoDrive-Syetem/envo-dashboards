@@ -55,15 +55,21 @@ export function SpareParts({ data, state, view = "all" }: { data: { status: stri
   const t = tot(sel);
   const valueBars = byCat.filter((g) => g.t.net > 0);
   const unitBars = byCat.filter((g) => g.t.netQty > 0).sort((a, b) => b.t.netQty - a.t.netQty);
+  // Net value per warehouse; warehouses below zero are left out of the chart (they stay in the tables).
+  const whBars = WH6.map((w) => ({ w, v: all.filter((x) => x.wh === w).reduce((s, x) => s + x.value, 0) })).filter((r) => r.v > 0).sort((a, b) => b.v - a.v);
 
   const chartsView = (
     <Panel id="spare-parts" title="Spare parts: net value and units"
-      sub="Spare parts at Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland, at unit cost with lines below zero netted in. Vehicles and the Snowkart, Veemo and UPT parts held at MXUS are left out. Click a bar to open that category in the table further down.">
+      sub="Spare parts at Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland, at unit cost with lines below zero netted in. Vehicles and the Snowkart, Veemo and UPT parts held at MXUS are left out. Click a category bar to open it in the table further down; click a warehouse bar to filter. Anything whose net value is below zero is left out of the charts but stays in the tables.">
       <div className="filters">
         <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
         {wh && <button type="button" className="inv-pick" onClick={() => setWh("")}>Clear filter</button>}
       </div>
       <ChartState status={data.status} error={data.error} empty={data.status === "ok" && !sel.length} />
+      {data.status === "ok" && all.length > 0 && <Panel title="Net value at cost, by warehouse">
+        <HBars label="Spare parts net value at cost by warehouse" fmt={money} onPick={(w) => setWh((cur) => (cur === w ? "" : w))} picked={wh || undefined}
+          parts={[{ name: "Net value", color: "var(--c4)" }]} rows={whBars.map((r) => ({ label: r.w, values: [r.v] }))} />
+      </Panel>}
       {data.status === "ok" && sel.length > 0 && <div className="grid2">
         <Panel title="Net value at cost, by category">
           <HBars label="Spare parts net value at cost by category" fmt={money} onPick={showInTable}
