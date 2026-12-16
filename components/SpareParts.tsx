@@ -15,11 +15,11 @@ const ORDER = ["Batteries & chargers", "Motors", "Controllers & electrical", "Wh
 const short = (w: string) => w.replace("Canada Envo Drive Systems BC", "1610 Envo BC").replace(/^Canada /, "").replace(/^USA /, "US ");
 
 type P = { cat: string; itemId: string; sku: string; item: string; wh: string; qty: number; value: number };
-type T = { skus: number; qty: number; onHand: number; below: number; belowLines: number; net: number };
+type T = { skus: number; qty: number; netQty: number; onHand: number; below: number; belowLines: number; net: number };
 function tot(xs: P[]): T {
-  const t = { skus: new Set(xs.filter((x) => x.qty > 0).map((x) => x.itemId)).size, qty: 0, onHand: 0, below: 0, belowLines: 0, net: 0 };
+  const t = { skus: new Set(xs.filter((x) => x.qty > 0).map((x) => x.itemId)).size, qty: 0, netQty: 0, onHand: 0, below: 0, belowLines: 0, net: 0 };
   for (const x of xs) {
-    t.net += x.value;
+    t.net += x.value; t.netQty += x.qty;
     if (x.qty > 0) { t.qty += x.qty; t.onHand += x.value; } else if (x.value < 0) { t.below += x.value; t.belowLines++; }
   }
   return t;
@@ -37,10 +37,11 @@ export function SpareParts({ data }: { data: { status: string; error?: string; r
   const warehouses = useMemo(() => [...new Set(all.map((x) => x.wh))].sort(), [all]);
   const sel = all.filter((x) => !wh || x.wh === wh);
   const cats = [...new Set(sel.map((x) => x.cat))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  // Net values only: stock on hand at cost with lines below zero netted in, largest first.
   const byCat = cats.map((c) => ({ c, xs: sel.filter((x) => x.cat === c), t: tot(sel.filter((x) => x.cat === c)) }))
-    .filter((g) => g.t.onHand !== 0 || g.t.below !== 0);
+    .filter((g) => Math.round(g.t.net) !== 0).sort((a, b) => b.t.net - a.t.net);
   const t = tot(sel);
-  const bars = byCat.filter((g) => g.t.onHand > 0).sort((a, b) => b.t.onHand - a.t.onHand);
+  const bars = byCat.filter((g) => g.t.net > 0);
 
   return (
     <Panel id="spare-parts" title="Spare parts by category: value at cost"
@@ -52,29 +53,24 @@ export function SpareParts({ data }: { data: { status: string; error?: string; r
       <ChartState status={data.status} error={data.error} empty={data.status === "ok" && !sel.length} />
       {data.status === "ok" && sel.length > 0 && <>
         <div className="tiles">
-          <Tile label="Spare parts value, net" big={money(t.net)} note={wh ? `In ${short(wh)}` : "All 7 warehouses, stock on hand minus lines below zero"} />
-          <Tile label="Stock on hand at cost" big={money(t.onHand)} note={<><b>{int(t.qty)}</b> units, <b>{int(t.skus)}</b> SKUs</>} />
-          <Tile label="Lines below zero" big={money(t.below)} tone={t.belowLines ? "warn" : ""}
-            note={<><b>{int(t.belowLines)}</b> item and warehouse lines sold or moved without stock booked</>} />
+          <Tile label="Spare parts value, net" big={money(t.net)} note={wh ? `In ${short(wh)}` : "All 7 warehouses, lines below zero netted in"} />
         </div>
 
-        <Panel title="Stock on hand at cost, by category" sub="Click a bar to open that category in the table below.">
-          <HBars label="Spare parts stock on hand at cost by category" fmt={money} onPick={(c) => setOpen((o) => (o.includes(c) ? o : [...o, c]))}
-            parts={[{ name: "Stock on hand", color: "var(--c1)" }]} rows={bars.map((g) => ({ label: g.c, values: [g.t.onHand] }))} />
+        <Panel title="Net value at cost, by category" sub="Click a bar to open that category in the table below.">
+          <HBars label="Spare parts net value at cost by category" fmt={money} onPick={(c) => setOpen((o) => (o.includes(c) ? o : [...o, c]))}
+            parts={[{ name: "Net value", color: "var(--c1)" }]} rows={bars.map((g) => ({ label: g.c, values: [g.t.net] }))} />
         </Panel>
 
         <div className="scroll"><table className="table">
-          <thead><tr><th>Category</th><th className="num">SKUs</th><th className="num">Units</th><th className="num">On hand at cost</th><th className="num">Below zero</th><th className="num">Net value</th></tr></thead>
+          <thead><tr><th>Category</th><th className="num">Net value</th></tr></thead>
           <tbody>{byCat.map((g) => { const isOpen = open.includes(g.c); return <Fragment key={g.c}>
             <tr className={`clickable${isOpen ? " is-picked" : ""}`} onClick={() => toggle(g.c)} tabIndex={0} aria-expanded={isOpen}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(g.c); } }}>
-              <td>{isOpen ? "▾ " : "▸ "}{g.c}</td><td className="num">{int(g.t.skus)}</td><td className="num">{int(g.t.qty)}</td>
-              <td className="num">{money(g.t.onHand)}</td><td className={`num${g.t.below < 0 ? " neg" : ""}`}>{g.t.belowLines ? money(g.t.below) : "—"}</td>
+              <td>{isOpen ? "▾ " : "▸ "}{g.c}</td>
               <td className={`num${g.t.net < 0 ? " neg" : ""}`}><b>{money(g.t.net)}</b></td></tr>
-            {isOpen && <tr className="inv-detail"><td colSpan={6}><TopSkus xs={g.xs} /></td></tr>}
+            {isOpen && <tr className="inv-detail"><td colSpan={2}><TopSkus xs={g.xs} /></td></tr>}
           </Fragment>; })}
-            <tr className="total"><td><b>Total</b></td><td className="num">{int(t.skus)}</td><td className="num">{int(t.qty)}</td>
-              <td className="num"><b>{money(t.onHand)}</b></td><td className="num neg">{money(t.below)}</td><td className="num"><b>{money(t.net)}</b></td></tr>
+            <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(t.net)}</b></td></tr>
           </tbody>
         </table></div>
       </>}
@@ -91,11 +87,11 @@ function TopSkus({ xs }: { xs: P[] }) {
   return <div className="inv-break one">
     <div>
       <h3>Biggest SKUs{rows.length > shown.length ? ` (top ${shown.length} of ${rows.length})` : ""}</h3>
-      <table className="table"><thead><tr><th>Item</th><th className="num">Units</th><th className="num">Below zero</th><th className="num">Net value</th></tr></thead>
+      <table className="table"><thead><tr><th>Item</th><th className="num">Net units</th><th className="num">Net value</th></tr></thead>
         <tbody>{shown.map((r) => <tr key={r.x.itemId}>
           <td><a href={ZOHO_ITEM + r.x.itemId} target="_blank" rel="noopener noreferrer">{r.x.item}</a>
             <div className="wh">{r.x.sku} · {r.ys.slice().sort((a, b) => b.qty - a.qty).map((y) => `${short(y.wh)} ${int(y.qty)}`).join(", ")}</div></td>
-          <td className="num">{int(r.t.qty)}</td><td className={`num${r.t.below < 0 ? " neg" : ""}`}>{r.t.belowLines ? money(r.t.below) : "—"}</td>
+          <td className={`num${r.t.netQty < 0 ? " neg" : ""}`}>{int(r.t.netQty)}</td>
           <td className={`num${r.t.net < 0 ? " neg" : ""}`}>{money(r.t.net)}</td></tr>)}</tbody></table>
     </div>
   </div>;
