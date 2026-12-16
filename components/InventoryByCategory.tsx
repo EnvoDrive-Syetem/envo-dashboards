@@ -92,6 +92,10 @@ export function InventoryByCategory({ data, state, view = "all" }: { data: { sta
   );
   const tableView = (
     <Panel id="inventory-table" title="Finished products by category" sub="Click a category to see it by warehouse and by SKU (new, demo, utility and so on).">
+      <div className="filters">
+        <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
+        {wh && <button type="button" className="inv-pick" onClick={() => setWh("")}>Clear filter</button>}
+      </div>
       <ChartState status={data.status} error={data.error} />
       {data.status === "ok" && <>
         <div className="scroll"><table className="table">
