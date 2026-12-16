@@ -9,6 +9,7 @@
   --c1: #2a6fdb;
   --c2: #d9822b;
   --c3: #7a5bd1;
+  --c4: #b8478a; /* spare parts */
   --ok: #2f8f5b;
   --warn: #d99a1e;
   --bad: #cf3b3b;
@@ -21,7 +22,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #161614; --surface: #1f1f1d; --fg: #eeece6; --fg-muted: #a5a29a; --line: #34332f;
-    --grid: #2b2a27; --axis: #55534d; --c1: #6aa1ff; --c2: #f0a35c; --c3: #a990f0;
+    --grid: #2b2a27; --axis: #55534d; --c1: #6aa1ff; --c2: #f0a35c; --c3: #a990f0; --c4: #e07ab4;
     --ok: #4cbf7f; --warn: #f0b53f; --bad: #f06a6a; --old: #c24646; --muted-mark: #6f6c65;
     color-scheme: dark;
   }
