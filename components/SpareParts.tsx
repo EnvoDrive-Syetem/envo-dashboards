@@ -4,7 +4,7 @@
 // ("Spare Parts by Warehouse Qry"); Snowkart, Veemo and UPT parts (held at MXUS) and all
 // vehicles are left out there. Click a category to see its biggest SKUs.
 import { Fragment, useMemo, useState } from "react";
-import { Panel, Select, Tile } from "./ui";
+import { Panel, Select } from "./ui";
 import { HBars, ChartState } from "./charts";
 import { money, int, num, type Row } from "@/lib/format";
 
@@ -25,14 +25,26 @@ function tot(xs: P[]): T {
   return t;
 }
 
-export function SpareParts({ data }: { data: { status: string; error?: string; rows: Row[] } }) {
+// Warehouse filter and open rows, shared by the charts and the table (the page calls this once).
+export function usePartsState() {
+  const [wh, setWh] = useState("");
+  const [open, setOpen] = useState<string[]>([]);
+  return { wh, setWh, open, setOpen };
+}
+export type PartsState = ReturnType<typeof usePartsState>;
+
+export function SpareParts({ data, state, view = "all" }: { data: { status: string; error?: string; rows: Row[] }; state?: PartsState; view?: "charts" | "table" | "all" }) {
   const all = useMemo<P[]>(() => data.rows.map((r) => ({
     cat: String(r.Category ?? "Other parts"), itemId: String(r.ItemID ?? ""), sku: String(r.SKU ?? ""), item: String(r.Item ?? "").replace(/&amp;/g, "&"),
     wh: String(r.Warehouse ?? ""), qty: num(r.OnHand) || 0, value: num(r.Value) || 0,
-  })), [data.rows]);
-  const [wh, setWh] = useState("");
-  const [open, setOpen] = useState<string[]>([]);
+  })).filter((x) => WH6.includes(x.wh)), [data.rows]);
+  const own = usePartsState();
+  const { wh, setWh, open, setOpen } = state ?? own;
   const toggle = (c: string) => setOpen((o) => (o.includes(c) ? o.filter((x) => x !== c) : [...o, c]));
+  const showInTable = (c: string) => {
+    setOpen((o) => (o.includes(c) ? o : [...o, c]));
+    setTimeout(() => document.getElementById("parts-row-" + encodeURIComponent(c))?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: no-preference)").matches ? "smooth" : "auto", block: "start" }), 50);
+  };
 
   const warehouses = useMemo(() => [...new Set(all.map((x) => x.wh))].sort(), [all]);
   const sel = all.filter((x) => !wh || x.wh === wh);
@@ -41,41 +53,49 @@ export function SpareParts({ data }: { data: { status: string; error?: string; r
   const byCat = cats.map((c) => ({ c, xs: sel.filter((x) => x.cat === c), t: tot(sel.filter((x) => x.cat === c)) }))
     .filter((g) => Math.round(g.t.net) !== 0).sort((a, b) => b.t.net - a.t.net);
   const t = tot(sel);
-  const bars = byCat.filter((g) => g.t.net > 0);
+  const valueBars = byCat.filter((g) => g.t.net > 0);
+  const unitBars = byCat.filter((g) => g.t.netQty > 0).sort((a, b) => b.t.netQty - a.t.netQty);
 
-  return (
-    <Panel id="spare-parts" title="Spare parts by category: value at cost"
-      sub="Spare parts in Zoho Inventory at Envo (1610), 3PL BC, Toronto, LA, Detroit, Poland and France, valued at unit cost. Vehicles are left out, and so are Snowkart, Veemo and UPT parts, which are held at MXUS. Moonbike parts are their own category. Click a category to see its biggest SKUs.">
+  const chartsView = (
+    <Panel id="spare-parts" title="Spare parts: net value and units"
+      sub="Spare parts at Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland, at unit cost with lines below zero netted in. Vehicles and the Snowkart, Veemo and UPT parts held at MXUS are left out. Click a bar to open that category in the table further down.">
       <div className="filters">
         <Select label="Warehouse" value={wh} onChange={setWh} options={[{ value: "", label: "All warehouses" }, ...warehouses.map((w) => ({ value: w, label: w }))]} />
         {wh && <button type="button" className="inv-pick" onClick={() => setWh("")}>Clear filter</button>}
       </div>
       <ChartState status={data.status} error={data.error} empty={data.status === "ok" && !sel.length} />
-      {data.status === "ok" && sel.length > 0 && <>
-        <div className="tiles">
-          <Tile label="Spare parts value, net" big={money(t.net)} note={wh ? `In ${short(wh)}` : "All 7 warehouses, lines below zero netted in"} />
-        </div>
-
-        <Panel title="Net value at cost, by category" sub="Click a bar to open that category in the table below.">
-          <HBars label="Spare parts net value at cost by category" fmt={money} onPick={(c) => setOpen((o) => (o.includes(c) ? o : [...o, c]))}
-            parts={[{ name: "Net value", color: "var(--c1)" }]} rows={bars.map((g) => ({ label: g.c, values: [g.t.net] }))} />
+      {data.status === "ok" && sel.length > 0 && <div className="grid2">
+        <Panel title="Net value at cost, by category">
+          <HBars label="Spare parts net value at cost by category" fmt={money} onPick={showInTable}
+            parts={[{ name: "Net value", color: "var(--c4)" }]} rows={valueBars.map((g) => ({ label: g.c, values: [g.t.net] }))} />
         </Panel>
-
-        <div className="scroll"><table className="table">
-          <thead><tr><th>Category</th><th className="num">Net value</th></tr></thead>
-          <tbody>{byCat.map((g) => { const isOpen = open.includes(g.c); return <Fragment key={g.c}>
-            <tr className={`clickable${isOpen ? " is-picked" : ""}`} onClick={() => toggle(g.c)} tabIndex={0} aria-expanded={isOpen}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(g.c); } }}>
-              <td>{isOpen ? "▾ " : "▸ "}{g.c}</td>
-              <td className={`num${g.t.net < 0 ? " neg" : ""}`}><b>{money(g.t.net)}</b></td></tr>
-            {isOpen && <tr className="inv-detail"><td colSpan={2}><TopSkus xs={g.xs} /></td></tr>}
-          </Fragment>; })}
-            <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(t.net)}</b></td></tr>
-          </tbody>
-        </table></div>
-      </>}
+        <Panel title="Net units, by category">
+          <HBars label="Spare parts net units by category" fmt={int} onPick={showInTable}
+            parts={[{ name: "Net units", color: "var(--c4)" }]} rows={unitBars.map((g) => ({ label: g.c, values: [g.t.netQty] }))} />
+        </Panel>
+      </div>}
     </Panel>
   );
+  const tableView = (
+    <Panel id="spare-parts-table" title={`Spare parts by category${wh ? `, ${short(wh)}` : ""}`} sub="Click a category to see its biggest SKUs.">
+      <ChartState status={data.status} error={data.error} />
+      {data.status === "ok" && sel.length > 0 && <div className="scroll"><table className="table">
+        <thead><tr><th>Category</th><th className="num">Net value</th></tr></thead>
+        <tbody>{byCat.map((g) => { const isOpen = open.includes(g.c); return <Fragment key={g.c}>
+          <tr id={"parts-row-" + encodeURIComponent(g.c)} className={`clickable${isOpen ? " is-picked" : ""}`} onClick={() => toggle(g.c)} tabIndex={0} aria-expanded={isOpen}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(g.c); } }}>
+            <td>{isOpen ? "\u25be " : "\u25b8 "}{g.c}</td>
+            <td className={`num${g.t.net < 0 ? " neg" : ""}`}><b>{money(g.t.net)}</b></td></tr>
+          {isOpen && <tr className="inv-detail"><td colSpan={2}><TopSkus xs={g.xs} /></td></tr>}
+        </Fragment>; })}
+          <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(t.net)}</b></td></tr>
+        </tbody>
+      </table></div>}
+    </Panel>
+  );
+  if (view === "charts") return chartsView;
+  if (view === "table") return tableView;
+  return <>{chartsView}{tableView}</>;
 }
 
 // The SKUs under an opened category: biggest value first, with where they are.
@@ -98,35 +118,31 @@ function TopSkus({ xs }: { xs: P[] }) {
 }
 
 // Total inventory value at cost: finished products (sc_stock) plus spare parts (sc_parts),
-// for the same 7 warehouses, side by side and by warehouse.
-export const WH7 = ["Canada Envo Drive Systems BC", "Canada 3PL BC", "Canada 3PL Toronto", "USA 3PL LA", "USA 3PL Detroit", "Poland 3PL", "France 3PL"];
-export function InventoryTotal({ stock, parts }: { stock: { status: string; error?: string; rows: Row[] }; parts: { status: string; error?: string; rows: Row[] } }) {
-  const rows = WH7.map((w) => {
+// for the same 6 warehouses (France 3PL left out at Shayan's request, 16 Dec).
+export const WH6 = ["Canada Envo Drive Systems BC", "Canada 3PL BC", "Canada 3PL Toronto", "USA 3PL LA", "USA 3PL Detroit", "Poland 3PL"];
+type DS = { status: string; error?: string; rows: Row[] };
+export function inventoryTotals(stock: DS, parts: DS) {
+  const rows = WH6.map((w) => {
     const finished = stock.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.StockValue) || 0), 0);
     const sp = parts.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.Value) || 0), 0);
     return { w, finished, sp, total: finished + sp };
   }).filter((r) => r.finished || r.sp).sort((a, b) => b.total - a.total);
-  const f = rows.reduce((s, r) => s + r.finished, 0), p = rows.reduce((s, r) => s + r.sp, 0), t = f + p;
-  const pct = (v: number) => (t ? `${Math.round((100 * v) / t)}%` : "—");
-  const ready = stock.status === "ok" && parts.status === "ok";
+  const finished = rows.reduce((s, r) => s + r.finished, 0), parts_ = rows.reduce((s, r) => s + r.sp, 0);
+  return { rows, finished, parts: parts_, total: finished + parts_, ready: stock.status === "ok" && parts.status === "ok" };
+}
+export function InventoryTotal({ stock, parts }: { stock: DS; parts: DS }) {
+  const { rows, finished: f, parts: p, total: t, ready } = inventoryTotals(stock, parts);
   return (
-    <Panel id="inventory-total" title="Total inventory value at cost: finished products and spare parts"
-      sub="Zoho Inventory stock at unit cost in Envo (1610), 3PL BC, Toronto, LA, Detroit, Poland and France. Lines below zero are netted in.">
+    <Panel id="inventory-total" title="Inventory value by warehouse: finished products and spare parts"
+      sub="Zoho Inventory stock at unit cost in Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland. Lines below zero are netted in.">
       <ChartState status={stock.status !== "ok" ? stock.status : parts.status} error={stock.error || parts.error} />
-      {ready && <>
-        <div className="tiles">
-          <Tile label="Total inventory value" big={money(t)} note="Finished products plus spare parts" />
-          <Tile label="Finished products" big={money(f)} note={<><b>{pct(f)}</b> of the total</>} />
-          <Tile label="Spare parts" big={money(p)} note={<><b>{pct(p)}</b> of the total</>} />
-        </div>
-        <div className="scroll"><table className="table">
-          <thead><tr><th>Warehouse</th><th className="num">Finished products</th><th className="num">Spare parts</th><th className="num">Total</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.w}><td>{short(r.w)}</td><td className="num">{money(r.finished)}</td>
-            <td className={`num${r.sp < 0 ? " neg" : ""}`}>{money(r.sp)}</td><td className="num">{money(r.total)}</td></tr>)}
-            <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(f)}</b></td><td className="num"><b>{money(p)}</b></td><td className="num"><b>{money(t)}</b></td></tr>
-          </tbody>
-        </table></div>
-      </>}
+      {ready && <div className="scroll"><table className="table">
+        <thead><tr><th>Warehouse</th><th className="num">Finished products</th><th className="num">Spare parts</th><th className="num">Total</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.w}><td>{short(r.w)}</td><td className="num">{money(r.finished)}</td>
+          <td className={`num${r.sp < 0 ? " neg" : ""}`}>{money(r.sp)}</td><td className="num">{money(r.total)}</td></tr>)}
+          <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(f)}</b></td><td className="num"><b>{money(p)}</b></td><td className="num"><b>{money(t)}</b></td></tr>
+        </tbody>
+      </table></div>}
     </Panel>
   );
 }
