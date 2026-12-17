@@ -9,6 +9,7 @@ import { HBars, Legend, ChartState, type Part } from "./charts";
 import { money, int } from "@/lib/format";
 import { toStock, totals, groupBy, CONDITIONS, type Stock } from "@/lib/inventory";
 import type { Row } from "@/lib/format";
+import { WH6 } from "./SpareParts";
 
 const COND_COLOR: Record<string, string> = { New: "var(--c1)", Demo: "var(--c2)", "Older model": "var(--c3)", Prototype: "var(--muted-mark)" };
 const SPLIT: Part[] = [{ name: "Available for sale", color: "var(--ok)" }, { name: "Committed to orders", color: "var(--warn)" }];
@@ -35,7 +36,8 @@ export function useInvState() {
 export type InvState = ReturnType<typeof useInvState>;
 
 export function InventoryByCategory({ data, state, view = "all" }: { data: { status: string; error?: string; rows: Row[] }; state?: InvState; view?: "charts" | "table" | "all" }) {
-  const all = useMemo(() => toStock(data.rows), [data.rows]);
+  // Same 6 warehouses as the inventory value at the top of the page.
+  const all = useMemo(() => toStock(data.rows.filter((r) => WH6.includes(String(r.Warehouse)))), [data.rows]);
   const own = useInvState();
   const { wh, setWh, cat, setCat, cond, setCond, open, setOpen, scrollTo, setScrollTo } = state ?? own;
   const toggleOpen = (c: string) => setOpen((o) => (o.includes(c) ? o.filter((x) => x !== c) : [...o, c]));
