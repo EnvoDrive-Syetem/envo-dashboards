@@ -4,7 +4,7 @@ import { Shell, Panel, Tile, Toggle, Fetched, useReload } from "@/components/ui"
 import { useData } from "@/components/useData";
 import { scoreRow } from "@/components/sections";
 import { InventoryByCategory, useInvState } from "@/components/InventoryByCategory";
-import { SpareParts, InventoryTotal, inventoryTotals, usePartsState, WH6 } from "@/components/SpareParts";
+import { SpareParts, InventoryTotal, inventoryTotals, usePartsState, WH6, kMoney } from "@/components/SpareParts";
 import { HBars, LineChart, Columns, Legend, ChartState } from "@/components/charts";
 import { money, int, num, monthName, type Row } from "@/lib/format";
 
@@ -34,7 +34,7 @@ export default function SupplyChainPage() {
   const s6 = stock.rows.filter((r) => WH6.includes(String(r.Warehouse)));
 
   const iv = scoreRow(inv, 6);
-  const s = stock.rows;
+  const s = s6; // finished-product cards and tables use the same 6 warehouses as the inventory value
   const neg = sum(s, "NegativeLines");
   const now = new Date();
   const fullMonths = fulfil.rows.filter((r) => Number(r.Y) * 12 + Number(r.M) < now.getFullYear() * 12 + now.getMonth() + 1);
@@ -49,14 +49,14 @@ export default function SupplyChainPage() {
     <Shell>
       <header className="head">
         <h1>Supply chain</h1>
-        {it.ready && <p className="take">Inventory is worth <b>{money(it.total)}</b> at cost: finished products <b>{money(it.finished)}</b> and spare parts <b>{money(it.parts)}</b>, across Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland.</p>}
+        {it.ready && <p className="take">Inventory is worth <b>{kMoney(it.total)}</b> at cost: finished products <b>{kMoney(it.finished)}</b> and spare parts <b>{kMoney(it.parts)}</b>, across Envo (1610), 3PL BC, Toronto, LA, Detroit and Poland.</p>}
         <p className="sub">Owner: Supply Chain and Logistics Manager (Shayan). Inventory value has no goal yet, so it has no colour until a stock plan is set.</p>
       </header>
 
       <ChartState status={stock.status} error={stock.error} />
       <div className="tiles">
-        <Tile label="Inventory value at cost" big={it.ready ? money(it.total) : "—"}
-          note={<>Finished products <b>{money(it.finished)}</b> + spare parts <b>{money(it.parts)}</b>, 6 warehouses. Books ledger: {String(iv?.Shown ?? "—")}</>} />
+        <Tile label="Inventory value at cost" big={it.ready ? kMoney(it.total) : "—"}
+          note={<>Finished products <b>{kMoney(it.finished)}</b> + spare parts <b>{kMoney(it.parts)}</b>, 6 warehouses. Books ledger: {String(iv?.Shown ?? "—")}</>} />
         <Tile label="Finished units available for sale" big={int(sum(s, "Available"))} note={<>On hand <b>{int(sum(s, "OnHand"))}</b>, incoming <b>{int(sum(s, "Incoming"))}</b></>} />
         <Tile label="Stock lines below zero" big={int(neg)} tone={stock.status !== "ok" ? "" : neg === 0 ? "ok" : neg <= 10 ? "warn" : "bad"}
           note="Item and warehouse pairs where more is committed than is on hand. Usually a receiving or transfer that hasn't been booked." />
@@ -134,8 +134,8 @@ export default function SupplyChainPage() {
       <details className="foot">
         <summary>Where these numbers come from, and what is still missing</summary>
         <ul>
-          <li>Inventory value: finished products plus spare parts in Zoho Inventory at unit cost, lines below zero netted in, for Envo (1610), 3PL BC, 3PL Toronto, 3PL LA, 3PL Detroit and Poland 3PL (France 3PL left out). The value charts use the same 6 warehouses. The Books ledger figure in the first card is Scorecard 06 Inventory Value (Books stock accounts, all warehouses).</li>
-          <li>Finished-product stock: Main Products Stock by Warehouse Qry (Zoho Inventory), valued at unit cost. The inventory-by-category section uses the same table per SKU, active warehouses only. Category is the item's Zoho sub-category (Lynx 16 and 20 together); product lines without one, like MoonBike and Veemo, are their own category. Condition comes from the item name: "Demo", "Proto" or "OLD" in the name, otherwise new.</li>
+          <li>Inventory value: finished products plus spare parts in Zoho Inventory at unit cost, lines below zero netted in, for Envo (1610), 3PL BC, 3PL Toronto, 3PL LA, 3PL Detroit and Poland 3PL (France 3PL left out). Every finished-product chart, card and table uses the same 6 warehouses, so finished products + spare parts always add up to the inventory value (shown to the nearest $1k). The Books ledger figure in the first card is Scorecard 06 Inventory Value (Books stock accounts, all warehouses).</li>
+          <li>Finished-product stock: Main Products Stock by Warehouse Qry (Zoho Inventory), valued at unit cost. The inventory-by-category section uses the same table per SKU, for the same 6 warehouses. Category is the item's Zoho sub-category (Lynx 16 and 20 together); product lines without one, like MoonBike and Veemo, are their own category. Condition comes from the item name: "Demo", "Proto" or "OLD" in the name, otherwise new.</li>
           <li>Spare parts: Spare Parts by Warehouse Qry in Zoho Analytics, built on Stock by Warehouse Qry (stock on hand × unit cost), for Envo (1610), 3PL BC, 3PL Toronto, 3PL LA, 3PL Detroit and Poland 3PL only (France 3PL, EbikeBC Website, 1685 Ingleton, 3PL Quebec and Accounting are left out). Its Category column groups the parts into a short list by the item name and Zoho sub-category; vehicles, services and the Snowkart, Veemo and UPT parts held at MXUS are marked Excluded and left out. All spare-parts figures are net: stock on hand at cost with lines below zero netted in. This is Zoho Inventory stock at unit cost, so it differs from the Books inventory value above.</li>
           <li>Days to ship: SO Fulfilment Lead Time (Haseeb). Returns and open orders: the Zoho Inventory tables synced into Zoho Analytics.</li>
           <li>Still to add from the org chart: SC1 on-time in-full, SC2 logistics cost as a share of net revenue, SC3 in-stock rate on top sellers.</li>
