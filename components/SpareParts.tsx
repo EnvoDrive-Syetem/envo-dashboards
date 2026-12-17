@@ -127,13 +127,16 @@ function TopSkus({ xs }: { xs: P[] }) {
 // for the same 6 warehouses (France 3PL left out at Shayan's request, 16 Dec).
 export const WH6 = ["Canada Envo Drive Systems BC", "Canada 3PL BC", "Canada 3PL Toronto", "USA 3PL LA", "USA 3PL Detroit", "Poland 3PL"];
 type DS = { status: string; error?: string; rows: Row[] };
+// Inventory value in thousands, e.g. $1,722k.
+export const kMoney = (v: number) => `${v < 0 ? "−" : ""}$${Math.round(Math.abs(v) / 1000).toLocaleString("en-US")}k`;
 export function inventoryTotals(stock: DS, parts: DS) {
   const rows = WH6.map((w) => {
     const finished = stock.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.StockValue) || 0), 0);
     const sp = parts.rows.filter((r) => r.Warehouse === w).reduce((s, r) => s + (num(r.Value) || 0), 0);
     return { w, finished, sp, total: finished + sp };
   }).filter((r) => r.finished || r.sp).sort((a, b) => b.total - a.total);
-  const finished = rows.reduce((s, r) => s + r.finished, 0), parts_ = rows.reduce((s, r) => s + r.sp, 0);
+  // Rounded to the nearest $1k first, so finished + spare parts always add up to the total shown.
+  const finished = Math.round(rows.reduce((s, r) => s + r.finished, 0) / 1000) * 1000, parts_ = Math.round(rows.reduce((s, r) => s + r.sp, 0) / 1000) * 1000;
   return { rows, finished, parts: parts_, total: finished + parts_, ready: stock.status === "ok" && parts.status === "ok" };
 }
 export function InventoryTotal({ stock, parts }: { stock: DS; parts: DS }) {
@@ -144,9 +147,9 @@ export function InventoryTotal({ stock, parts }: { stock: DS; parts: DS }) {
       <ChartState status={stock.status !== "ok" ? stock.status : parts.status} error={stock.error || parts.error} />
       {ready && <div className="scroll"><table className="table">
         <thead><tr><th>Warehouse</th><th className="num">Finished products</th><th className="num">Spare parts</th><th className="num">Total</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.w}><td>{short(r.w)}</td><td className="num">{money(r.finished)}</td>
-          <td className={`num${r.sp < 0 ? " neg" : ""}`}>{money(r.sp)}</td><td className="num">{money(r.total)}</td></tr>)}
-          <tr className="total"><td><b>Total</b></td><td className="num"><b>{money(f)}</b></td><td className="num"><b>{money(p)}</b></td><td className="num"><b>{money(t)}</b></td></tr>
+        <tbody>{rows.map((r) => <tr key={r.w}><td>{short(r.w)}</td><td className="num">{kMoney(r.finished)}</td>
+          <td className={`num${r.sp < 0 ? " neg" : ""}`}>{kMoney(r.sp)}</td><td className="num">{kMoney(r.total)}</td></tr>)}
+          <tr className="total"><td><b>Total</b></td><td className="num"><b>{kMoney(f)}</b></td><td className="num"><b>{kMoney(p)}</b></td><td className="num"><b>{kMoney(t)}</b></td></tr>
         </tbody>
       </table></div>}
     </Panel>
